@@ -20,6 +20,18 @@ jobs:
       URL: https://wishlist-pr-${{ github.event.number }}.apps.socrat.alchemmist.xyz/
       KOSM_LEGACY: '1'
     steps:
+      - name: Validate beta configuration
+        env:
+          GITHUB_EVENT_ACTION: ${{ github.event.action }}
+          CONFIG: ${{ secrets.BETA_KUBECONFIG_B64 }}
+          ROBOT: ${{ secrets.BETA_HARBOR_USER }}
+          PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
+        run: |
+          : "${CONFIG:?Missing BETA_KUBECONFIG_B64 in socrat-beta}"
+          if [[ "$GITHUB_EVENT_ACTION" != closed ]]; then
+            : "${ROBOT:?Missing BETA_HARBOR_USER in socrat-beta}"
+            : "${PASSWORD:?Missing BETA_HARBOR_PASSWORD in socrat-beta}"
+          fi
       - uses: actions/checkout@v4
         with:
           repository: markmelix/kosm
