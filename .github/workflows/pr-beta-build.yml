@@ -24,10 +24,19 @@ jobs:
         run: |
           printf '\nENV DATA_DIR=/tmp/wishlist PUBLIC_URL=https://wishlist-pr-%s.apps.socrat.alchemmist.xyz\nUSER 65532:65532\n' "$PR" >> Dockerfile
           cat >> Dockerfile <<'DOCKER'
-          CMD ["sh", "-ec", "export SESSION_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))'); exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+          COPY beta-start.sh /beta-start.sh
+          CMD ["/bin/bash", "/beta-start.sh"]
           DOCKER
+          cp .github/beta/start.sh beta-start.sh
           docker build --tag "beta:$HEAD_SHA" .
-          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges --entrypoint python "beta:$HEAD_SHA" -c 'import os, pathlib, sqlite3; assert os.getuid() == 65532; p = pathlib.Path(os.environ["DATA_DIR"]); p.mkdir(exist_ok=True); sqlite3.connect(p / "probe.db").execute("create table probe(id integer)"); (p / "probe.media").write_bytes(b"probe")'
+          docker run -d --name beta --network none --cap-drop ALL --security-opt=no-new-privileges "beta:$HEAD_SHA"
+          trap 'docker rm -f beta >/dev/null' EXIT
+          for i in {1..45}; do
+            if docker exec beta python -c 'import urllib.request as u; assert b"<title>Wishlist</title>" in u.urlopen("http://localhost:8000/",timeout=2).read(); assert u.urlopen("http://localhost:8081/health",timeout=2).read()==b"ok"' 2>/dev/null; then break; fi
+            if [[ "$i" == 45 ]]; then exit 1; fi
+            sleep 2
+          done
+          docker exec beta python -c 'import os,pathlib,sqlite3; assert os.getuid()==65532; p=pathlib.Path(os.environ["DATA_DIR"]); assert sqlite3.connect(p/"wishlist.sqlite").execute("select count(*) from users").fetchone()==(0,); (p/"probe.media").write_bytes(b"probe")'
           docker save "beta:$HEAD_SHA" -o "$RUNNER_TEMP/beta.tar"
       - uses: actions/upload-artifact@v4
         with:
