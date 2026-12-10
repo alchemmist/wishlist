@@ -1,0 +1,85 @@
+name: PR beta
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+permissions: {}
+concurrency:
+  group: wishlist-beta-${{ github.event.number }}
+  cancel-in-progress: false
+jobs:
+  beta:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: socrat-beta
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR: ${{ github.event.number }}
+      URL: https://wishlist-pr-${{ github.event.number }}.apps.socrat.alchemmist.xyz/
+      KOSM_LEGACY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: markmelix/kosm
+          ref: 3021f1eb374b72a45bb2b2091f4d17255cbc757a
+          path: kosm-src
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: kosm-src/go.mod
+          cache: false
+      - run: go build -o "$RUNNER_TEMP/kosm" ./cmd/kosm
+        working-directory: kosm-src
+      - uses: actions/checkout@v4
+        if: github.event.action != 'closed'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: source
+          persist-credentials: false
+      - name: Configure sandbox
+        env:
+          CONFIG: ${{ secrets.BETA_KUBECONFIG_B64 }}
+        run: |
+          umask 077
+          echo "$CONFIG" | base64 -d > "$RUNNER_TEMP/beta-config"
+          echo "KUBECONFIG=$RUNNER_TEMP/beta-config" >> "$GITHUB_ENV"
+          mkdir beta
+          printf 'version = 1\n[service]\nname = "wishlist-pr-%s"\nport = 8000\n' "$PR" > beta/kosm.toml
+      - name: Remove closed beta
+        if: github.event.action == 'closed'
+        working-directory: beta
+        run: |
+          resource=$(kubectl -n kosm-test get kosmservices.platform.kosm.io "wishlist-pr-$PR" --ignore-not-found -o name)
+          if [[ -n "$resource" ]]; then "$RUNNER_TEMP/kosm" destroy; fi
+      - name: Deploy and check HTTPS
+        if: github.event.action != 'closed'
+        working-directory: beta
+        env:
+          ROBOT: ${{ secrets.BETA_HARBOR_USER }}
+          PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
+        run: |
+          cp -R ../source/{Dockerfile,app,static,services,requirements.txt,.dockerignore} .
+          printf '\nENV DATA_DIR=/tmp/wishlist PUBLIC_URL=%s\nUSER 65532:65532\n' "${URL%/}" >> Dockerfile
+          cat >> Dockerfile <<'DOCKER'
+          CMD ["sh", "-ec", "export SESSION_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))'); exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+          DOCKER
+          echo "$PASSWORD" | docker login harbor.socrat.alchemmist.xyz -u "$ROBOT" --password-stdin
+          "$RUNNER_TEMP/kosm" deploy
+          curl --retry 8 --retry-all-errors --max-time 10 -fsS "$URL" -o /dev/null
+      - name: Publish beta link
+        if: github.event.action != 'closed'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const args = {...context.repo, pull_number: context.issue.number};
+            const {data: pr} = await github.rest.pulls.get(args);
+            if (pr.state !== 'open' || pr.head.sha !== context.payload.pull_request.head.sha) return;
+            const link = `PR beta: ${process.env.URL}`;
+            const block = `<!-- wishlist-beta -->\n${link}\n<!-- /wishlist-beta -->`;
+            const body = (pr.body || '').replace(/<!-- wishlist-beta -->[\s\S]*?<!-- \/wishlist-beta -->/g, '').trimEnd();
+            if (pr.body !== `${body}\n\n${block}`) await github.rest.pulls.update({...args, body: `${body}\n\n${block}`});
+            const issue = {...context.repo, issue_number: args.pull_number};
+            const comments = await github.paginate(github.rest.issues.listComments, issue);
+            if (!comments.some(c => c.user.login === 'github-actions[bot]' && c.body === link)) await github.rest.issues.createComment({...issue, body: link});
