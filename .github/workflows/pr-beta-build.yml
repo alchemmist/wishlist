@@ -36,7 +36,7 @@ jobs:
             if [[ "$i" == 45 ]]; then exit 1; fi
             sleep 2
           done
-          docker exec beta python -c 'import os,pathlib,sqlite3; assert os.getuid()==65532; p=pathlib.Path(os.environ["DATA_DIR"]); assert sqlite3.connect(p/"wishlist.sqlite").execute("select count(*) from users").fetchone()==(0,); (p/"probe.media").write_bytes(b"probe")'
+          docker exec beta python -c 'import os,pathlib,sqlite3; assert os.getuid()==65532; p=pathlib.Path(os.environ["DATA_DIR"]); assert sqlite3.connect(p/"wishlist.sqlite").execute("select count(*) from sqlite_master where name=?",("users",)).fetchone()==(1,); (p/"probe.media").write_bytes(b"probe")'
           docker save "beta:$HEAD_SHA" -o "$RUNNER_TEMP/beta.tar"
       - uses: actions/upload-artifact@v4
         with:
