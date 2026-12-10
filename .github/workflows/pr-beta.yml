@@ -1,99 +1,47 @@
-name: PR beta
+name: Publish verified PR beta
 on:
-  pull_request:
-    types: [opened, reopened, ready_for_review, synchronize, closed]
+  workflow_run:
+    workflows: [Build PR beta image]
+    types: [completed]
 permissions: {}
-concurrency:
-  group: wishlist-beta-${{ github.event.number }}
-  cancel-in-progress: false
 jobs:
-  beta:
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action == 'closed' || !github.event.pull_request.draft)
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: socrat-beta
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      pull-requests: write
-    env:
-      PR: ${{ github.event.number }}
-      URL: https://wishlist-pr-${{ github.event.number }}.apps.socrat.alchemmist.xyz/
-      KOSM_LEGACY: '1'
+    timeout-minutes: 20
+    permissions: {actions: read, pull-requests: read, contents: read}
     steps:
-      - name: Validate beta configuration
-        env:
-          GITHUB_EVENT_ACTION: ${{ github.event.action }}
-          CONFIG: ${{ secrets.BETA_KUBECONFIG_B64 }}
-          ROBOT: ${{ secrets.BETA_HARBOR_USER }}
-          PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
-        run: |
-          : "${CONFIG:?Missing BETA_KUBECONFIG_B64 in socrat-beta}"
-          if [[ "$GITHUB_EVENT_ACTION" != closed ]]; then
-            : "${ROBOT:?Missing BETA_HARBOR_USER in socrat-beta}"
-            : "${PASSWORD:?Missing BETA_HARBOR_PASSWORD in socrat-beta}"
-          fi
-      - uses: actions/checkout@v4
-        with:
-          repository: markmelix/kosm
-          ref: 3021f1eb374b72a45bb2b2091f4d17255cbc757a
-          path: kosm-src
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: kosm-src/go.mod
-          cache: false
-      - run: go build -o "$RUNNER_TEMP/kosm" ./cmd/kosm
-        working-directory: kosm-src
-      - uses: actions/checkout@v4
-        if: github.event.action != 'closed'
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: source
-          persist-credentials: false
-      - name: Configure sandbox
-        env:
-          CONFIG: ${{ secrets.BETA_KUBECONFIG_B64 }}
-        run: |
-          umask 077
-          echo "$CONFIG" | base64 -d > "$RUNNER_TEMP/beta-config"
-          echo "KUBECONFIG=$RUNNER_TEMP/beta-config" >> "$GITHUB_ENV"
-          mkdir beta
-          printf 'version = 1\n[service]\nname = "wishlist-pr-%s"\nport = 8000\n' "$PR" > beta/kosm.toml
-      - name: Remove closed beta
-        if: github.event.action == 'closed'
-        working-directory: beta
-        run: |
-          resource=$(kubectl -n kosm-test get kosmservices.platform.kosm.io "wishlist-pr-$PR" --ignore-not-found -o name)
-          if [[ -n "$resource" ]]; then "$RUNNER_TEMP/kosm" destroy; fi
-      - name: Deploy and check HTTPS
-        if: github.event.action != 'closed'
-        working-directory: beta
-        env:
-          ROBOT: ${{ secrets.BETA_HARBOR_USER }}
-          PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
-        run: |
-          cp -R ../source/{Dockerfile,app,static,services,requirements.txt,.dockerignore} .
-          printf '\nENV DATA_DIR=/tmp/wishlist PUBLIC_URL=%s\nUSER 65532:65532\n' "${URL%/}" >> Dockerfile
-          cat >> Dockerfile <<'DOCKER'
-          CMD ["sh", "-ec", "export SESSION_SECRET=$(python -c 'import secrets; print(secrets.token_hex(32))'); exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
-          DOCKER
-          echo "$PASSWORD" | docker login harbor.socrat.alchemmist.xyz -u "$ROBOT" --password-stdin
-          "$RUNNER_TEMP/kosm" deploy
-          curl --retry 8 --retry-all-errors --max-time 10 -fsS "$URL" -o /dev/null
-      - name: Publish beta link
-        if: github.event.action != 'closed'
+      - name: Validate source and current PR
+        id: source
         uses: actions/github-script@v7
         with:
           script: |
-            const args = {...context.repo, pull_number: context.issue.number};
-            const {data: pr} = await github.rest.pulls.get(args);
-            if (pr.state !== 'open' || pr.head.sha !== context.payload.pull_request.head.sha) return;
-            const link = `PR beta: ${process.env.URL}`;
-            const block = `<!-- wishlist-beta -->\n${link}\n<!-- /wishlist-beta -->`;
-            const body = (pr.body || '').replace(/<!-- wishlist-beta -->[\s\S]*?<!-- \/wishlist-beta -->/g, '').trimEnd();
-            if (pr.body !== `${body}\n\n${block}`) await github.rest.pulls.update({...args, body: `${body}\n\n${block}`});
-            const issue = {...context.repo, issue_number: args.pull_number};
-            const comments = await github.paginate(github.rest.issues.listComments, issue);
-            if (!comments.some(c => c.user.login === 'github-actions[bot]' && c.body === link)) await github.rest.issues.createComment({...issue, body: link});
+            const run = context.payload.workflow_run;
+            if (run.path !== '.github/workflows/pr-beta-build.yml' || run.pull_requests.length !== 1) throw Error('Unexpected source workflow or PR association');
+            const number = run.pull_requests[0].number;
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
+            if (pr.draft || pr.state !== 'open' || pr.head.repo.full_name !== process.env.GITHUB_REPOSITORY || pr.head.sha !== run.head_sha) return;
+            if (!Number.isSafeInteger(number) || !/^[0-9a-f]{40}$/.test(run.head_sha)) throw Error('Invalid source');
+            core.setOutput('sha', run.head_sha); core.setOutput('pr', number);
+      - uses: actions/download-artifact@v4
+        if: steps.source.outputs.sha != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: beta-image-${{ steps.source.outputs.sha }}
+          path: ${{ runner.temp }}/incoming
+      - name: Copy without running PR code
+        if: steps.source.outputs.sha != ''
+        env:
+          USERNAME: ${{ secrets.BETA_HARBOR_USER }}
+          PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
+          PR: ${{ steps.source.outputs.pr }}
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          : "${USERNAME:?Missing beta robot username}" "${PASSWORD:?Missing beta robot password}"
+          umask 077
+          auth="$RUNNER_TEMP/registry.json"
+          trap 'rm -f "$auth"' EXIT
+          echo "$PASSWORD" | skopeo login --authfile "$auth" --username "$USERNAME" --password-stdin harbor.socrat.alchemmist.xyz
+          skopeo copy --dest-authfile "$auth" "docker-archive:$RUNNER_TEMP/incoming/beta.tar" "docker://harbor.socrat.alchemmist.xyz/wishlist-beta/wishlist-pr-$PR:$SHA"

@@ -28,6 +28,7 @@ jobs:
           CMD ["/bin/bash", "/beta-start.sh"]
           DOCKER
           cp .github/beta/start.sh beta-start.sh
+          printf '%s\n' "$HEAD_SHA" > static/beta-revision.txt
           docker build --tag "beta:$HEAD_SHA" .
           docker run -d --name beta --network none --cap-drop ALL --security-opt=no-new-privileges "beta:$HEAD_SHA"
           trap 'docker rm -f beta >/dev/null' EXIT
