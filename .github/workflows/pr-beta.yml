@@ -1,14 +1,16 @@
 name: PR beta
 on:
   pull_request:
-    types: [opened, reopened, synchronize, closed]
+    types: [opened, reopened, ready_for_review, synchronize, closed]
 permissions: {}
 concurrency:
   group: wishlist-beta-${{ github.event.number }}
   cancel-in-progress: false
 jobs:
   beta:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.action == 'closed' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     environment: socrat-beta
     timeout-minutes: 30
