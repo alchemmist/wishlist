@@ -1,0 +1,46 @@
+name: Build PR beta image
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: wishlist-beta-build-${{ github.event.number }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR: ${{ github.event.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Build and verify ephemeral beta storage
+        run: |
+          printf '\nENV DATA_DIR=/tmp/wishlist PUBLIC_URL=https://wishlist-pr-%s.apps.socrat.alchemmist.xyz\nUSER 65532:65532\n' "$PR" >> Dockerfile
+          cat >> Dockerfile <<'DOCKER'
+          COPY beta-start.sh /beta-start.sh
+          CMD ["/bin/bash", "/beta-start.sh"]
+          DOCKER
+          cp .github/beta/start.sh beta-start.sh
+          printf '%s\n' "$HEAD_SHA" > static/beta-revision.txt
+          docker build --tag "beta:$HEAD_SHA" .
+          docker run -d --name beta --network none --cap-drop ALL --security-opt=no-new-privileges "beta:$HEAD_SHA"
+          trap 'docker rm -f beta >/dev/null' EXIT
+          for i in {1..45}; do
+            if docker exec beta python -c 'import urllib.request as u; assert b"<title>Wishlist</title>" in u.urlopen("http://localhost:8000/",timeout=2).read(); assert u.urlopen("http://localhost:8081/health",timeout=2).read()==b"ok"' 2>/dev/null; then break; fi
+            if [[ "$i" == 45 ]]; then exit 1; fi
+            sleep 2
+          done
+          docker exec beta python -c 'import os,pathlib,sqlite3; assert os.getuid()==65532; p=pathlib.Path(os.environ["DATA_DIR"]); assert sqlite3.connect(p/"wishlist.sqlite").execute("select count(*) from sqlite_master where name=?",("users",)).fetchone()==(1,); (p/"probe.media").write_bytes(b"probe")'
+          docker save "beta:$HEAD_SHA" -o "$RUNNER_TEMP/beta.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-image-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/beta.tar
+          retention-days: 1
