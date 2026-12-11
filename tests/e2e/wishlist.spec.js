@@ -646,7 +646,7 @@ test('photo, title and actions share the top edge in editor and saved cards, inc
       const top = selector => document.querySelector(selector).getBoundingClientRect().top;
       return {
         editor: ['.photo-field', '#composer [name=title]', '.composer-actions button[type=submit]'].map(top),
-        saved: ['.gift .drawing', '.gift h2', '.gift .reservation-switch', '.gift .edit-item', '.gift .delete-item'].map(top),
+        saved: ['.gift .drawing', '.gift h2', '.gift .reservation-switch', '.gift .order-handle', '.gift .edit-item', '.gift .delete-item'].map(top),
         underline: getComputedStyle(document.querySelector('#composer [name=title]')).borderBottomColor,
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
