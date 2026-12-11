@@ -322,3 +322,9 @@ body:has(#saved-sheet[open]){overflow:hidden}
 .gift-lifted .order-handle{cursor:grabbing}
 .gift-gap{box-sizing:border-box;border:2px dashed #aaa;border-radius:6px;background:#fafafa;overflow-anchor:none}
 #items:has(.gift-gap){overflow-anchor:none}
+/* Keep the three icons equal; give the entire control group touch-sized buttons. */
+@media (pointer:coarse){
+  .gift-title{flex-wrap:wrap}
+  .gift-title h2{flex-basis:100%}
+  .gift-title :is(.order-handle,.edit-item,.delete-item){width:44px;height:44px}
+}
