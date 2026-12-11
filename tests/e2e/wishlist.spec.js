@@ -646,7 +646,7 @@ test('photo, title and actions share the top edge in editor and saved cards, inc
       const top = selector => document.querySelector(selector).getBoundingClientRect().top;
       return {
         editor: ['.photo-field', '#composer [name=title]', '.composer-actions button[type=submit]'].map(top),
-        saved: ['.gift .drawing', '.gift h2', '.gift .reservation-switch', '.gift .edit-item', '.gift .delete-item'].map(top),
+        saved: ['.gift .drawing', '.gift h2', '.gift .reservation-switch', '.gift .order-handle', '.gift .edit-item', '.gift .delete-item'].map(top),
         underline: getComputedStyle(document.querySelector('#composer [name=title]')).borderBottomColor,
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
@@ -1425,4 +1425,50 @@ test('saved sheet reuses the editor entrance on every open and respects reduced 
       await expect(page.locator('.account-avatar')).toBeFocused();
     }
   }
+});
+
+test('owner can drag gifts through a placeholder and persist the public order', async ({page}) => {
+  const owner = await signIn(page);
+  const endpoint = '/api/wishlists/' + owner;
+  for (const title of ['First','Second','Third']) {
+    expect((await page.request.post(endpoint+'/items', {data:{title}})).ok()).toBe(true);
+  }
+  await page.reload();
+  const first = page.getByRole('button',{name:'Move First',exact:true});
+  await page.locator('.gift').nth(2).scrollIntoViewIfNeeded();
+  await first.scrollIntoViewIfNeeded();
+  const grip = await first.boundingBox();
+  const third = await page.locator('.gift').nth(2).boundingBox();
+  await page.mouse.move(grip.x+grip.width/2, grip.y+grip.height/2);
+  await page.mouse.down();
+  await expect(page.locator('.gift-gap')).toBeVisible();
+  await page.mouse.move(grip.x,third.y+third.height-2,{steps:8});
+  const saved = page.waitForResponse(r => r.url().endsWith('/order'));
+  await page.mouse.up(); expect((await saved).ok()).toBe(true);
+  await expect(page.locator('.gift h2')).toHaveText(['Second','Third','First']);
+  await expect(page.locator('#items')).not.toHaveAttribute('aria-busy', 'true');
+  const keyboardSave = page.waitForResponse(r => r.url().endsWith('/order'));
+  await first.press('ArrowUp'); expect((await keyboardSave).ok()).toBe(true);
+  await page.context().clearCookies(); await page.reload();
+  await expect(page.locator('.gift h2')).toHaveText(['Second','First','Third']);
+  await expect(page.locator('.order-handle')).toHaveCount(0);
+  expect((await page.request.put(endpoint+'/order',{data:{previous:[],ids:[]}})).status()).toBe(401);
+});
+
+test('holding a gift at the top edge scrolls a long list and Escape cancels', async ({page}) => {
+  const owner = await signIn(page);
+  for (let i=0; i<20; i++) expect((await page.request.post('/api/wishlists/'+owner+'/items',
+    {data:{title:'Gift '+i}})).ok()).toBe(true);
+  await page.reload();
+  const handle = page.getByRole('button',{name:'Move Gift 19',exact:true});
+  await handle.scrollIntoViewIfNeeded();
+  const initial = await page.evaluate(() => scrollY);
+  const box = await handle.boundingBox();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.mouse.down(); await page.mouse.move(box.x,8,{steps:5});
+  await expect(page.locator('.gift-gap')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(initial-100);
+  await page.keyboard.press('Escape'); await page.mouse.up();
+  await expect(page.locator('.gift-gap')).toHaveCount(0);
+  await expect(page.locator('.gift h2').last()).toHaveText('Gift 19');
 });

@@ -133,3 +133,5 @@ flyout has no entrance animation. Motion tests cover repeated opens and reduced
 motion; scrolling geometry is measured after the entrance finishes.
 
 Reservation switches update optimistically on authenticated clicks or guest name confirmation. Duplicate submissions are blocked while the POST is pending. On success only the card changes; on failure the previous switch state returns with an error message.
+
+Owners can drag the six-dot handle or focus it and press Up/Down to reorder gifts. Pointer cancellation or Escape discards the drag. The order endpoint checks ownership and compares the previous order under the write lock; a stale list is refreshed rather than overwriting another edit. Both databases use the existing item position column.
