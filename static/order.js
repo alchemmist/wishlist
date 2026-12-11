@@ -41,7 +41,9 @@ export function orderHandle(card, title, save) {
         const shift = getComputedStyle(node).transform;
         return y < box.top - (shift === 'none' ? 0 : new DOMMatrix(shift).m42) + box.height/2;
       }) || null;
-      if (others.find(n => gap.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) === (before || undefined)) return;
+      const next = gap.nextElementSibling;
+      const currentSlot = next === card ? card.nextElementSibling : next;
+      if (currentSlot === before) return;
       const tops = others.map(n => n.getBoundingClientRect().top);
       list.insertBefore(gap, before);
       others.forEach((n,i) => {
