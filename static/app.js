@@ -1,3 +1,4 @@
+import {orderHandle} from './order.js';
 import mediumZoom from './vendor/zoom.js';
 import {preloadPhoto, warmGallery, forgetGallery} from './photos.js';
 import {tracedFetch as fetch, beginSpan, pageSpan, routeOf, traceHeader, rememberRequest} from './telemetry.js';
@@ -220,7 +221,17 @@ function card(item, index = 0, authenticated = undefined) {
     remove.type = 'button'; remove.setAttribute('aria-label', 'Delete ' + item.title);
     remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
     remove.onclick = () => deleteGift(item.id);
-    titleRow.append(edit, remove);
+    titleRow.append(edit, remove, orderHandle(node, item.title, async (previous, ids) => {
+      try {
+        const response = await fetch('/api/wishlists/' + encodeURIComponent(username) + '/order', {
+          method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify({previous, ids})
+        });
+        if (!response.ok) throw new Error();
+      } catch {
+        showNotice('Could not confirm the gift order. Refreshing the list.');
+        await load();
+      }
+    }));
   }
   content.append(titleRow);
   if (item.price) content.append(el('p', item.price, 'gift-price'));

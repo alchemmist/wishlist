@@ -1,5 +1,6 @@
 import html
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -401,6 +402,31 @@ def unsave_wishlist(username: str, request: Request, db=Depends(get_db)):
         db.execute("DELETE FROM saved_wishlists WHERE user_id = ? AND owner_id = ?", (user["id"], owner["id"]))
     db.commit()
     return {"saved": False}
+
+
+class GiftOrder(BaseModel):
+    previous: list[int]
+    ids: list[int]
+
+
+@app.put("/api/wishlists/{username}/order")
+def reorder_gifts(username: str, body: GiftOrder, request: Request, db=Depends(get_db)):
+    db.execute("BEGIN IMMEDIATE")
+    owner = lookup(db, 'users', username)
+    if not owner:
+        raise HTTPException(404, "No wishlist")
+    require_owner(request, owner['id'], db)
+    current = [r['id'] for r in db.execute('SELECT id FROM items WHERE owner_id=? ORDER BY position,id', (owner['id'],))]
+    if current != body.previous:
+        raise HTTPException(409, "Wishlist changed")
+    if sorted(current) != sorted(body.ids):
+        raise HTTPException(422, "Expected each gift exactly once")
+    source = ("SELECT value::bigint AS id, ordinality AS pos FROM json_array_elements_text(?::json) WITH ORDINALITY"
+              if isinstance(db, Postgres) else "SELECT value AS id, key + 1 AS pos FROM json_each(?)")
+    db.execute(f"UPDATE items SET position=ordering.pos FROM ({source}) AS ordering WHERE items.id=ordering.id AND owner_id=?",
+               (json.dumps(body.ids), owner['id']))
+    db.commit()
+    return {"saved": True}
 
 
 @app.post("/api/wishlists/{username}/items")

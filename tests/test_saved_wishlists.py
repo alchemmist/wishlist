@@ -105,3 +105,17 @@ def test_failed_commit_never_reports_saved_success(monkeypatch, method):
         response = getattr(client, method)('/api/saved-wishlists/\u0411\u043e\u0431')
         assert response.status_code == 503
     assert db.execute('SELECT COUNT(*) FROM saved_wishlists').fetchone()[0] == (1 if method == 'delete' else 0)
+
+
+def test_gift_order_rejects_stale_incomplete_and_foreign_updates():
+    seed()
+    with account('alice') as alice, account('eve') as eve:
+        path = '/api/wishlists/Alice'
+        ids = [alice.post(path+'/items', json={'title': title}).json()['id'] for title in ('A','B')]
+        payload = {'previous': ids, 'ids': ids[::-1]}
+        assert eve.put(path+'/order', json=payload).status_code == 403
+        for invalid in (ids[:1], ids[:1]*2, [ids[0], -1]):
+            assert alice.put(path+'/order', json={**payload, 'ids': invalid}).status_code == 422
+        assert alice.put(path+'/order', json=payload).status_code == 200
+        assert alice.put(path+'/order', json=payload).status_code == 409
+        assert [i['id'] for i in eve.get(path).json()['items']] == ids[::-1]
