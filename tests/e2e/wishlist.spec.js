@@ -1446,6 +1446,7 @@ test('owner can drag gifts through a placeholder and persist the public order', 
   const saved = page.waitForResponse(r => r.url().endsWith('/order'));
   await page.mouse.up(); expect((await saved).ok()).toBe(true);
   await expect(page.locator('.gift h2')).toHaveText(['Second','Third','First']);
+  await expect(page.locator('#items')).not.toHaveAttribute('aria-busy', 'true');
   const keyboardSave = page.waitForResponse(r => r.url().endsWith('/order'));
   await first.press('ArrowUp'); expect((await keyboardSave).ok()).toBe(true);
   await page.context().clearCookies(); await page.reload();

@@ -11,8 +11,9 @@ export function orderHandle(card, title, save) {
   handle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 24">' +
     [5,11].flatMap(x => [5,12,19].map(y => `<circle cx="${x}" cy="${y}" r="1.7"/>`)).join('') + '</svg>';
   async function commit(list, previous) {
+    list.setAttribute('aria-busy', 'true');
     try { const next = ids(list); if (String(next) !== String(previous)) await save(previous, next); }
-    finally { busy = false; }
+    finally { busy = false; list.removeAttribute('aria-busy'); }
   }
   handle.onkeydown = event => {
     if (busy || !['ArrowUp','ArrowDown'].includes(event.key)) return;
