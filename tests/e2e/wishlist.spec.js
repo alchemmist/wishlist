@@ -40,6 +40,8 @@ async function reserve(page, name) {
   await page.getByRole('switch').first().click();
   await page.getByRole('textbox', {name: /Reserve gift|Release gift/}).fill(name);
   await page.getByRole('button', {name: 'Confirm', exact: true}).click();
+  // aria-checked changes optimistically; enabled means the request has settled.
+  await expect(page.getByRole('switch').first()).toBeEnabled();
 }
 
 test('OIDC login, empty list, reload, own list link and logout', async ({page}) => {
@@ -97,25 +99,35 @@ test('create with photo, price and all link badges; zoom; edit; cancel; remove p
 
 test('guest reservation remembers the name but still requires confirmation on the next gift', async ({page}) => {
   const owner = await signIn(page);
+  const itemIds = [];
   for (const title of ['First', 'Second']) {
-    expect((await page.request.post('/api/wishlists/' + owner + '/items', {data: {title}})).ok()).toBe(true);
+    const response = await page.request.post('/api/wishlists/' + owner + '/items', {data: {title}});
+    expect(response.ok()).toBe(true);
+    itemIds.push((await response.json()).id);
   }
   await page.context().clearCookies(); await page.reload();
   let releaseResponse;
   const gate = new Promise(resolve => { releaseResponse = resolve; });
-  await page.route('**/api/items/*/reserve', async route => {
+  let delayedResponses = 0;
+  await page.route('**/api/items/' + itemIds[0] + '/reserve', async route => {
+    expect(route.request().method()).toBe('POST');
     const response = await route.fetch();
     await gate;
+    delayedResponses++;
     await route.fulfill({response});
   }, {times: 1});
   const first = page.getByRole('switch').first();
   try {
-    await reserve(page, 'Maya');
+    // Submit without the settlement-waiting helper while this test holds the response.
+    await first.click();
+    await page.getByRole('textbox', {name: 'Reserve gift', exact: true}).fill('Maya');
+    await page.getByRole('button', {name: 'Confirm', exact: true}).click();
     await expect(first).toHaveAttribute('aria-checked', 'true');
     await expect(first).toBeDisabled();
   } finally { releaseResponse(); }
   // The optimistic paint precedes acknowledgement and saving the guest name.
   await expect(first).toBeEnabled();
+  expect(delayedResponses).toBe(1);
   await page.reload();
   await expect(first).toHaveAttribute('aria-checked', 'true');
   const second = page.getByRole('switch').nth(1);
@@ -123,6 +135,7 @@ test('guest reservation remembers the name but still requires confirmation on th
   await expect(page.getByRole('textbox', {name:'Reserve gift'})).toHaveValue('Maya');
   await expect(second).toHaveAttribute('aria-checked', 'false');
   await page.getByRole('button', {name:'Confirm'}).click();
+  await expect(second).toBeEnabled();
   await expect(second).toHaveAttribute('aria-checked', 'true');
 });
 
@@ -335,17 +348,29 @@ test('signed-in reservation toggle uses username without a name dialog and prote
   const otherContext = await browser.newContext(); const other = await otherContext.newPage();
   const username = await signIn(other); await other.goto('/' + owner);
   const toggle = other.getByRole('switch');
+  let reserveRequests = 0;
+  await other.route('**/api/items/' + id + '/reserve', async route => {
+    reserveRequests++;
+    // The final reserve must reach the server before the owner reloads.
+    if (reserveRequests === 2) await new Promise(resolve => setTimeout(resolve, 250));
+    await route.continue();
+  });
   const [response] = await Promise.all([
     other.waitForResponse(response => response.url().endsWith('/api/items/' + id + '/reserve')),
     toggle.click(),
   ]);
   expect(await response.json()).toEqual({reserved: true, name: username});
   await expect(other.getByRole('dialog')).toBeHidden();
+  await expect(toggle).toBeEnabled();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await other.reload(); await toggle.click();
+  await expect(toggle).toBeEnabled();
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await expect(other.getByRole('dialog')).toBeHidden();
-  await toggle.click(); await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(reserveRequests).toBe(2);
   expect((await (await other.request.get('/api/wishlists/' + owner)).json()).items[0]).not.toHaveProperty('reserved_by');
   await page.reload();
   const details = page.getByRole('button', {name: /^Reservation details:/});
@@ -377,6 +402,7 @@ test('signed-in toggle updates before account lookup and POST completion and rec
   await page.getByRole('switch').click();
   await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('switch').click();
+  await expect(page.getByRole('switch')).toBeEnabled();
   await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('dialog')).toBeHidden();
 });
