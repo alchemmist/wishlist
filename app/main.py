@@ -24,6 +24,7 @@ import psycopg
 from app.db import connect, guest, lookup, normalize, Postgres
 from app.pg import close_pool
 from app.storage import Store
+from app.frontend import document_response, page, secure_response
 from app.middleware import RequestBodyLimitMiddleware
 from authlib.integrations.starlette_client import OAuth
 from authlib.integrations.base_client.errors import OAuthError
@@ -216,10 +217,7 @@ async def security_headers(request: Request, call_next):
         if (origin and origin.rstrip("/") != PUBLIC_URL) or request.headers.get("sec-fetch-site") == "cross-site":
             return JSONResponse({"detail": "Cross-site requests are not allowed"}, status_code=403)
     response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    secure_response(response)
     if not request.url.path.startswith(("/static/", "/media/")):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -742,15 +740,6 @@ def media(key: str, request: Request, preview: bool = False):
     return FileResponse(path, media_type='image/webp' if preview and store.optimizer else store.content_type(key), headers=headers)
 
 
-DOCUMENT = (ROOT / "static" / "index.html").read_text()
-
-
-def document_response():
-    carrier = {}
-    PROPAGATOR.inject(carrier)
-    return HTMLResponse(DOCUMENT.replace('__DOCUMENT_TRACEPARENT__', carrier.get('traceparent', '')), headers={"Cache-Control": "no-store"})
-
-
 @app.get("/")
 def root(request: Request, db=Depends(get_account_db)):
     user = session_user(request, db)
@@ -759,13 +748,7 @@ def root(request: Request, db=Depends(get_account_db)):
     return document_response()
 
 
-@app.get("/{username}")
-def page(username: str):
-    if username in {"login", "api", "media", "static"}:
-        raise HTTPException(404)
-    return document_response()
-
-
+app.get("/{username}")(page)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
