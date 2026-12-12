@@ -238,7 +238,11 @@ oauth.register(
     client_id=CLIENT_ID,
     client_secret=CLIENT_SECRET,
     server_metadata_url=f"{ISSUER}/.well-known/openid-configuration",
-    client_kwargs={"scope": "openid profile email", "code_challenge_method": "S256"},
+    client_kwargs={
+        "scope": "openid profile email", "code_challenge_method": "S256",
+        # Allow a slow provider response without replaying a single-use authorization code.
+        "timeout": httpx.Timeout(30.0, connect=15.0),
+    },
 )
 
 
@@ -282,6 +286,9 @@ async def callback(request: Request, db=Depends(get_db)):
             raise ValueError("Invalid userinfo response")
         if info.get("sub") != identity["sub"]:
             raise ValueError("Userinfo subject mismatch")
+    except httpx.TimeoutException as exc:
+        logger.warning("OIDC provider timed out (%s)", type(exc).__name__)
+        raise HTTPException(503, "The sign-in provider took too long to respond. Please start sign-in again.")
     except (httpx.HTTPError, OAuthError, JoseError, ValueError, KeyError, TypeError) as exc:
         logger.warning("OIDC callback rejected (%s)", type(exc).__name__)
         raise HTTPException(400, "Sign-in failed. Please start sign-in again.")
