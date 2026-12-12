@@ -135,7 +135,7 @@ def photos_of(item_id, db):
             db.execute("SELECT * FROM item_images WHERE item_id = ? ORDER BY position, id", (item_id,))]
 
 
-def item_json(row, mine: bool, db, links=None, reserved=None, reserved_by=None, photos=None) -> dict:
+def item_json(row, mine: bool, db, links=None, reserved=None, reserved_by=None, photos=None, can_release=None) -> dict:
     if reserved is None:
         reservation = db.execute("SELECT guests.name FROM reservations JOIN guests ON guests.id = reservations.guest_id WHERE item_id = ?", (row["id"],)).fetchone()
         reserved = bool(reservation)
@@ -149,6 +149,7 @@ def item_json(row, mine: bool, db, links=None, reserved=None, reserved_by=None, 
         "photos": photos_of(row["id"], db) if photos is None else photos,
         "links": links_of(row["id"], db) if links is None else links,
         "reserved": bool(reserved),
+        **({"can_release": bool(can_release)} if can_release is not None else {}),
         **({"reserved_by": reserved_by} if mine and reserved else {}),
         "mine": mine,
     }
@@ -336,6 +337,7 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
             rows = db.execute("""SELECT u.username, u.display_name, u.avatar, v.id = u.id AS mine, v.id IS NOT NULL AND v.id <> u.id AS can_save,
                 EXISTS (SELECT 1 FROM saved_wishlists WHERE user_id=v.id AND owner_id=u.id) AS saved,
                 i.id, i.title, i.description, i.price, i.image_key, g.name AS reserved_by,
+                CASE WHEN v.id IS NOT NULL AND v.id <> u.id THEN COALESCE(g.name_key=v.username_key, false) END AS can_release,
                 ARRAY(SELECT url FROM links WHERE item_id=i.id ORDER BY id) AS urls,
                 ARRAY(SELECT ARRAY[id,image_key] FROM item_images WHERE item_id=i.id ORDER BY position,id) AS images
                 FROM users u LEFT JOIN users v ON v.sub=? LEFT JOIN items i ON i.owner_id=u.id
@@ -348,7 +350,7 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
             return {"owner": {"username": owner['username'], "name": owner['display_name'], "avatar": owner['avatar']},
                     "mine": mine, "can_save": owner["can_save"], "saved": owner["saved"], "items": [item_json(row, mine, db, row['urls'], row['reserved_by'] is not None,
                         row['reserved_by'], [{"id": pid, "url": store.url(key), "preview": store.preview_url(key)}
-                                             for pid, key in row['images']]) for row in rows if row['id'] is not None]}
+                                             for pid, key in row['images']], can_release=row['can_release']) for row in rows if row['id'] is not None]}
     with operation("wishlist.owner"):
         owner = lookup(db, 'users', username)
         if not owner:
@@ -368,7 +370,8 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
             "mine": mine,
             "can_save": bool(viewer and not mine),
             "saved": bool(viewer and db.execute("SELECT 1 FROM saved_wishlists WHERE user_id = ? AND owner_id = ?", (viewer["id"], owner["id"])).fetchone()),
-            "items": [item_json(row, mine, db, item_links.get(row["id"], []), row["reserved_by"] is not None, row["reserved_by"]) for row in rows],
+            "items": [item_json(row, mine, db, item_links.get(row["id"], []), row["reserved_by"] is not None, row["reserved_by"],
+                can_release=(normalize(row["reserved_by"] or "") == normalize(viewer["username"])) if viewer and not mine else None) for row in rows],
         }
 
 

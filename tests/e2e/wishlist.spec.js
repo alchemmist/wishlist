@@ -383,6 +383,21 @@ test('signed-in reservation toggle uses username without a name dialog and prote
   await otherContext.close();
 });
 
+test('a signed-in viewer cannot toggle another reservation even while offline', async ({page, browser}) => {
+  const owner = await signIn(page); const gift = await addGift(page);
+  const id = await gift.getAttribute('data-id');
+  const visitor = await browser.newContext();
+  try {
+    expect((await visitor.request.post('/api/items/'+id+'/reserve', {data:{name:'Another guest'}})).ok()).toBe(true);
+    const other = await visitor.newPage(); await signIn(other); await other.goto('/'+owner);
+    const toggle = other.getByRole('switch'); await expect(toggle).toHaveAttribute('aria-checked','true');
+    let posts = 0; other.on('request', r => { if (r.url().endsWith('/release')) posts++; });
+    await visitor.setOffline(true); await toggle.click();
+    await expect(other.locator('#notice')).toHaveText('This gift was reserved by someone else.');
+    await expect(toggle).toHaveAttribute('aria-checked','true'); expect(posts).toBe(0);
+  } finally { await visitor.close(); }
+});
+
 test('signed-in toggle updates before account lookup and POST completion and recovers from network failure without a dialog', async ({page}) => {
   const owner = await signIn(page); await addGift(page);
   await expect(page.getByRole('switch')).toBeDisabled();

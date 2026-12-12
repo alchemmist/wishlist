@@ -542,6 +542,9 @@ async function openReservation(item, toggle, authenticated) {
     action.end({error:true});
     showNotice('Could not check your account. Reload the page and try again.'); return;
   }
+  if (user && item.reserved && item.can_release === false) {
+    action.end(); showNotice('This gift was reserved by someone else.'); return;
+  }
   if (user) { await saveReservation(item, toggle, undefined, action); return; }
   current = {item, toggle}; $('#reserve-form').reset(); $('#name-error').textContent = '';
   if (!item.reserved) {
@@ -606,6 +609,7 @@ async function saveReservation(item, toggle, name, action) {
       try { localStorage.setItem(guestNameKey, name); } catch { /* The reservation already succeeded. */ }
     }
     item.reserved = result.reserved;
+    if (signedIn) item.can_release = result.reserved;
     closeReservation();
   } catch { action.end({error:true}); reportError('Connection failed. Please try again.'); }
   finally { paint(item.reserved); action.end(); reservationBusy = false; button.disabled = false; toggle.disabled = false; if (signedIn || $('#reserve').hidden) toggle.focus(); }
