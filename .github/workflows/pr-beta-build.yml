@@ -24,6 +24,8 @@ jobs:
         run: |
           printf '\nENV DATA_DIR=/tmp/wishlist PUBLIC_URL=https://wishlist-pr-%s.apps.socrat.alchemmist.xyz\nUSER 65532:65532\n' "$PR" >> Dockerfile
           cat >> Dockerfile <<'DOCKER'
+          COPY migrations /app/migrations
+          COPY .github/beta/prepare_postgres.py /app/prepare_postgres.py
           COPY beta-start.sh /beta-start.sh
           CMD ["/bin/bash", "/beta-start.sh"]
           DOCKER
