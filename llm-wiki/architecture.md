@@ -105,3 +105,7 @@ PUT/DELETE saved-wishlist handlers explicitly commit before returning success.
 Request-scoped dependency cleanup alone runs too late to replace an already-sent
 200 response if commit fails. Both mutation paths now return 503 on a database
 commit failure; rollback preserves the previous bookmark state.
+
+### Private fulfilled wishes (issue #8)
+
+`items.fulfilled_at` is nullable ISO-8601 UTC text on both databases. Startup adds the column; the importer copies it when present. Only owners receive a `fulfilled` array, newest first. Public snapshots filter archived items in SQL. PUT and DELETE `/api/items/{id}/fulfilled` are owner-only and idempotent. Archiving clears the reservation under the same writer lock used for bookings. Restore appends to the active list. Neither operation rewrites media. As with deletion from a public list, hiding an entry does not revoke previously shared or cached media URLs.

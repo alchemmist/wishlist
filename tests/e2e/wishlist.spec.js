@@ -1487,3 +1487,25 @@ test('holding a gift at the top edge scrolls a long list and Escape cancels', as
   await expect(page.locator('.gift-gap')).toHaveCount(0);
   await expect(page.locator('.gift h2').last()).toHaveText('Gift 19');
 });
+
+test('owner can fulfill, edit and restore a wish', async ({page}) => {
+  const owner = await signIn(page);
+  await addGift(page, 'Camera', true);
+  const snapshot = async () => (await (await page.request.get(`/api/wishlists/${owner}`)).json()).items[0];
+  const original = await snapshot();
+  const button = name => page.getByRole('button', {name, exact: true});
+  await button('Mark as fulfilled').click();
+  await button('Fulfilled (1)').click();
+  await expect(page.locator('.gift time')).toBeVisible();
+  await expect(page.locator('.gift .product-photo')).toBeVisible();
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await button('Edit Camera').click();
+  await page.locator('#composer [name=title]').fill('Film camera');
+  await button('Save').click();
+  await expect(page.locator('.gift h2')).toHaveText('Film camera');
+  await button('Restore').click();
+  await button('Wishlist (1)').click();
+  await expect(page.locator('.gift h2')).toHaveText('Film camera');
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  expect(await snapshot()).toEqual({...original, title: 'Film camera'});
+});

@@ -5,8 +5,8 @@
 <meta name="traceparent" content="__DOCUMENT_TRACEPARENT__">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wishlist</title>
-<link rel="stylesheet" href="/static/style.css?v=gift-order5">
-<script src="/static/app.js?v=reservation-permission1" type="module"></script>
+<link rel="stylesheet" href="/static/style.css?v=fulfilled1">
+<script src="/static/app.js?v=fulfilled1" type="module"></script>
 </head>
 <body>
 <main>
@@ -20,6 +20,10 @@
     </div>
   </header>
   <p id="owner-name" class="owner-name"></p>
+  <div id="wish-views" role="group" aria-label="My wishes" hidden>
+    <button id="active-view" type="button" aria-controls="items">Wishlist</button>
+    <button id="fulfilled-view" type="button" aria-controls="items">Fulfilled</button>
+  </div>
   <form id="composer" aria-label="Gift editor" hidden>
     <div class="composer-media">
       <div class="photo-field" role="group" aria-label="Add photos">

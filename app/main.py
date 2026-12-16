@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import html
 import hashlib
 import json
@@ -144,6 +145,7 @@ def item_json(row, mine: bool, db, links=None, reserved=None, reserved_by=None, 
     return {
         "id": row["id"],
         "title": row["title"],
+        **({"fulfilled_at": row["fulfilled_at"]} if mine and row["fulfilled_at"] else {}),
         "description": row["description"],
         "price": row["price"],
         "image": store.url(row["image_key"]),
@@ -326,6 +328,15 @@ def logout(request: Request):
     return RedirectResponse("/", status_code=303)
 
 
+def wishlist_sections(items, mine):
+    if not mine:
+        return {"items": items}
+    active = [item for item in items if not item.get("fulfilled_at")]
+    fulfilled = [item for item in items if item.get("fulfilled_at")]
+    fulfilled.sort(key=lambda item: item["fulfilled_at"], reverse=True)
+    return {"items": active, "fulfilled": fulfilled}
+
+
 @app.get("/api/wishlists/{username}")
 def wishlist(username: str, request: Request, db=Depends(get_db)):
     if isinstance(db, Postgres):
@@ -334,11 +345,11 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
         with operation("wishlist.snapshot"):
             rows = db.execute("""SELECT u.username, u.display_name, u.avatar, v.id = u.id AS mine, v.id IS NOT NULL AND v.id <> u.id AS can_save,
                 EXISTS (SELECT 1 FROM saved_wishlists WHERE user_id=v.id AND owner_id=u.id) AS saved,
-                i.id, i.title, i.description, i.price, i.image_key, g.name AS reserved_by,
+                i.id, i.fulfilled_at, i.title, i.description, i.price, i.image_key, g.name AS reserved_by,
                 CASE WHEN v.id IS NOT NULL AND v.id <> u.id THEN COALESCE(g.name_key=v.username_key, false) END AS can_release,
                 ARRAY(SELECT url FROM links WHERE item_id=i.id ORDER BY id) AS urls,
                 ARRAY(SELECT ARRAY[id,image_key] FROM item_images WHERE item_id=i.id ORDER BY position,id) AS images
-                FROM users u LEFT JOIN users v ON v.sub=? LEFT JOIN items i ON i.owner_id=u.id
+                FROM users u LEFT JOIN users v ON v.sub=? LEFT JOIN items i ON i.owner_id=u.id AND (i.fulfilled_at IS NULL OR v.id=u.id)
                 LEFT JOIN reservations r ON r.item_id=i.id LEFT JOIN guests g ON g.id=r.guest_id
                 WHERE u.username_key=? ORDER BY i.position,i.id""", (request.session.get('sub'), normalize(username))).fetchall()
         if not rows:
@@ -346,9 +357,9 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
         owner = rows[0]; mine = bool(owner['mine'])
         with operation("wishlist.build_response"):
             return {"owner": {"username": owner['username'], "name": owner['display_name'], "avatar": owner['avatar']},
-                    "mine": mine, "can_save": owner["can_save"], "saved": owner["saved"], "items": [item_json(row, mine, db, row['urls'], row['reserved_by'] is not None,
+                    "mine": mine, "can_save": owner["can_save"], "saved": owner["saved"], **wishlist_sections([item_json(row, mine, db, row['urls'], row['reserved_by'] is not None,
                         row['reserved_by'], [{"id": pid, "url": store.url(key), "preview": store.preview_url(key)}
-                                             for pid, key in row['images']], can_release=row['can_release']) for row in rows if row['id'] is not None]}
+                                             for pid, key in row['images']], can_release=row['can_release']) for row in rows if row['id'] is not None], mine)}
     with operation("wishlist.owner"):
         owner = lookup(db, 'users', username)
         if not owner:
@@ -357,7 +368,7 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
         viewer = session_user(request, db)
         mine = bool(viewer and viewer["id"] == owner["id"])
     with operation("wishlist.items"):
-        rows = db.execute("SELECT items.*, guests.name AS reserved_by FROM items LEFT JOIN reservations ON reservations.item_id = items.id LEFT JOIN guests ON guests.id = reservations.guest_id WHERE owner_id = ? ORDER BY items.position, items.id", (owner["id"],)).fetchall()
+        rows = db.execute("SELECT items.*, guests.name AS reserved_by FROM items LEFT JOIN reservations ON reservations.item_id = items.id LEFT JOIN guests ON guests.id = reservations.guest_id WHERE owner_id = ? AND (items.fulfilled_at IS NULL OR ?) ORDER BY items.position, items.id", (owner["id"], mine)).fetchall()
     with operation("wishlist.links"):
         item_links = {}
         for link in db.execute("SELECT links.item_id, links.url FROM links JOIN items ON items.id = links.item_id WHERE items.owner_id = ? ORDER BY links.id", (owner["id"],)):
@@ -368,8 +379,8 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
             "mine": mine,
             "can_save": bool(viewer and not mine),
             "saved": bool(viewer and db.execute("SELECT 1 FROM saved_wishlists WHERE user_id = ? AND owner_id = ?", (viewer["id"], owner["id"])).fetchone()),
-            "items": [item_json(row, mine, db, item_links.get(row["id"], []), row["reserved_by"] is not None, row["reserved_by"],
-                can_release=(normalize(row["reserved_by"] or "") == normalize(viewer["username"])) if viewer and not mine else None) for row in rows],
+            **wishlist_sections([item_json(row, mine, db, item_links.get(row["id"], []), row["reserved_by"] is not None, row["reserved_by"],
+                can_release=(normalize(row["reserved_by"] or "") == normalize(viewer["username"])) if viewer and not mine else None) for row in rows], mine),
         }
 
 
@@ -424,7 +435,7 @@ def reorder_gifts(username: str, body: GiftOrder, request: Request, db=Depends(g
     if not owner:
         raise HTTPException(404, "No wishlist")
     require_owner(request, owner['id'], db)
-    current = [r['id'] for r in db.execute('SELECT id FROM items WHERE owner_id=? ORDER BY position,id', (owner['id'],))]
+    current = [r['id'] for r in db.execute('SELECT id FROM items WHERE owner_id=? AND fulfilled_at IS NULL ORDER BY position,id', (owner['id'],))]
     if current != body.previous:
         raise HTTPException(409, "Wishlist changed")
     if sorted(current) != sorted(body.ids):
@@ -557,7 +568,7 @@ class PhotoOrder(BaseModel):
     ids: list[Annotated[str, StringConstraints(max_length=80)]]
 
 
-def photo_owner(item_id, request, db):
+def owned_item(item_id, request, db):
     row = db.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Missing item")
@@ -565,9 +576,28 @@ def photo_owner(item_id, request, db):
     return row
 
 
+@app.put("/api/items/{item_id}/fulfilled")
+@app.delete("/api/items/{item_id}/fulfilled")
+def set_fulfilled(item_id: int, request: Request, db=Depends(get_db)):
+    db.execute("BEGIN IMMEDIATE")
+    row = owned_item(item_id, request, db)
+    timestamp = row["fulfilled_at"]
+    if request.method == "PUT" and timestamp is None:
+        timestamp = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        db.execute("DELETE FROM reservations WHERE item_id = ?", (item_id,))
+        db.execute("UPDATE items SET fulfilled_at = ? WHERE id = ?", (timestamp, item_id))
+    elif request.method == "DELETE" and timestamp is not None:
+        timestamp = None
+        db.execute("""UPDATE items SET fulfilled_at = NULL, position = (
+            SELECT COALESCE(MAX(position), 0) + 1 FROM items WHERE owner_id = ? AND fulfilled_at IS NULL
+        ) WHERE id = ?""", (row["owner_id"], item_id))
+    db.commit()
+    return {"fulfilled_at": timestamp}
+
+
 @app.put("/api/items/{item_id}/images/{photo_id}")
 def add_photo(item_id: int, photo_id: UUID, request: Request, file: UploadFile = File(...), db=Depends(get_db)):
-    row = photo_owner(item_id, request, db)
+    row = owned_item(item_id, request, db)
     photo_id = str(photo_id)
     existing = db.execute("SELECT * FROM item_images WHERE id = ?", (photo_id,)).fetchone()
     if existing:
@@ -584,7 +614,7 @@ def add_photo(item_id: int, photo_id: UUID, request: Request, file: UploadFile =
         raise HTTPException(503, "Photo storage is unavailable")
     try:
         db.execute("BEGIN IMMEDIATE")
-        photo_owner(item_id, request, db)
+        owned_item(item_id, request, db)
         existing = db.execute("SELECT * FROM item_images WHERE id = ?", (photo_id,)).fetchone()
         if existing:
             if existing["item_id"] != item_id:
@@ -609,7 +639,7 @@ def add_photo(item_id: int, photo_id: UUID, request: Request, file: UploadFile =
 @measured("gallery.update")
 def save_photos(item_id: int, body: PhotoOrder, request: Request, db=Depends(get_db)):
     db.execute("BEGIN IMMEDIATE")
-    photo_owner(item_id, request, db)
+    owned_item(item_id, request, db)
     photos = {row["id"]: row["image_key"] for row in db.execute("SELECT * FROM item_images WHERE item_id = ?", (item_id,))}
     if len(set(body.ids)) != len(body.ids) or any(photo_id not in photos for photo_id in body.ids):
         raise HTTPException(422, "Invalid photo order")
@@ -628,7 +658,7 @@ def save_photos(item_id: int, body: PhotoOrder, request: Request, db=Depends(get
 
 @measured("reservation.actor")
 def reservation_name(request: Request, body: NameIn | None, db, item_id: int):
-    item = db.execute("SELECT owner_id FROM items WHERE id = ?", (item_id,)).fetchone()
+    item = db.execute("SELECT owner_id FROM items WHERE id = ? AND fulfilled_at IS NULL", (item_id,)).fetchone()
     if not item:
         raise HTTPException(404, "Missing item")
     user = session_user(request, db)
@@ -647,7 +677,7 @@ def postgres_reservation(db, item_id, sub, body, reserve):
         db.execute("BEGIN IMMEDIATE")
     with operation("reservation.actor"):
         actor = db.execute("""SELECT i.owner_id, u.id, u.username FROM items i
-            LEFT JOIN users u ON u.sub=? WHERE i.id=?""", (sub, item_id)).fetchone()
+            LEFT JOIN users u ON u.sub=? WHERE i.id=? AND i.fulfilled_at IS NULL""", (sub, item_id)).fetchone()
         if not actor:
             raise HTTPException(404, "Missing item")
         if actor['id'] == actor['owner_id']:
