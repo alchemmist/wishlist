@@ -581,7 +581,7 @@ async function load(parent = null) {
       setWishlistSaving(data);
       document.title = data.owner.username + ' / Wishlist';
       $('#owner-name').textContent = data.owner.name || data.owner.username;
-      ownerLists = data.mine ? { ...data, fulfilled: data.fulfilled || [] } : null;
+      ownerLists = data.mine ? { ...data, items: [...data.items], fulfilled: [...(data.fulfilled || [])] } : null;
       if (!ownerLists) archiveOpen = false;
       displayWishes(ownerLists || data);
     } finally { render.end(); }
@@ -796,14 +796,27 @@ function completeSaveProgress() {
 }
 function updateSavedCard(item) {
   const previous = $('#items [data-id="' + item.id + '"]');
-  const node = card(item);
-  if (previous) { const figure = previous.querySelector('.drawing'); if (figure) forgetGallery(figure); previous.replaceWith(node); } else $('#items').append(node);
   if (ownerLists) {
-    const items = archiveOpen ? ownerLists.fulfilled : ownerLists.items;
+    const fulfilled = Boolean(item.fulfilled_at);
+    const target = fulfilled ? 'fulfilled' : 'items';
+    const other = fulfilled ? 'items' : 'fulfilled';
+    ownerLists[other] = ownerLists[other].filter(value => value.id !== item.id);
+    const items = ownerLists[target];
     const index = items.findIndex(value => value.id === item.id);
     if (index < 0) items.push(item); else items[index] = item;
+    if (fulfilled) items.sort((a, b) => b.fulfilled_at.localeCompare(a.fulfilled_at));
     updateViews();
+    // Another session may have moved this wish while the editor was open.
+    if (fulfilled !== archiveOpen) {
+      const figure = previous?.querySelector('.drawing');
+      if (figure) forgetGallery(figure);
+      previous?.remove();
+      if (!$('#items').childElementCount) displayWishes(ownerLists);
+      return;
+    }
   }
+  const node = card(item);
+  if (previous) { const figure = previous.querySelector('.drawing'); if (figure) forgetGallery(figure); previous.replaceWith(node); } else $('#items').append(node);
   $('#empty').hidden = true; ensureZoom();
 }
 function saveStatus(message, detail = '', percent = null) {

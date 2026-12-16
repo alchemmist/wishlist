@@ -1558,3 +1558,20 @@ test('editing in either list protects an unfinished new gift', async ({page}) =>
   await page.locator('.edit-item').click();
   await expect(title).toHaveValue('Archived');
 });
+
+test('metadata save follows a wish moved by another session', async ({page}) => {
+  await signIn(page);
+  const gift = await addGift(page, 'Camera');
+  const path = `/api/items/${await gift.getAttribute('data-id')}/fulfilled`;
+  for (const [method, view, title] of [['PUT', 'fulfilled', 'Film'], ['DELETE', 'active', 'Digital']]) {
+    await page.locator('.edit-item').click();
+    await page.locator('#composer [name=title]').fill(title);
+    expect((await page.request.fetch(path, {method})).ok()).toBe(true);
+    await page.locator('#composer [type=submit]').click();
+    await expect(page.locator('.gift')).toHaveCount(0);
+    await expect(page.locator('#wish-views [aria-pressed=true]')).toHaveText(/\(0\)$/);
+    await page.locator(`#${view}-view`).click();
+    await expect(page.locator('.gift h2')).toHaveText([title]);
+    await expect(page.locator('#wish-views [aria-pressed=true]')).toHaveText(/\(1\)$/);
+  }
+});
