@@ -1050,11 +1050,13 @@ addEventListener('resize', () => {
   if (innerWidth !== composerWidth) { composerWidth = innerWidth; resizeComposerText(); }
 });
 function startEdit(item) {
-  if (archiveOpen && !form.dataset.id && (composerPhotos.length || composerLinks.length ||
-      ['title', 'price', 'description', 'links'].some(name => field(name).value))) {
-    showNotice('Finish your draft in Wishlist before editing a fulfilled wish.');
+  if (form.dataset.id === String(item.id)) {
+    if (phone.matches) openSheet('Edit gift'); else field('title').focus();
     return;
   }
+  const hasDraft = form.dataset.id || composerPhotos.length || composerLinks.length ||
+    ['title', 'price', 'description', 'links'].some(name => field(name).value);
+  if (hasDraft && !confirm('Discard your current draft and edit this gift?')) return;
   closeReservation(); resetComposer(); form.hidden = false; form.dataset.id = item.id; syncEditor();
   for (const name of ['title', 'description', 'price']) field(name).value = item[name] || '';
   composerLinks = [...(item.links || [])]; renderLinkBadges();

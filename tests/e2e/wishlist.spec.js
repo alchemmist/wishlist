@@ -1536,3 +1536,25 @@ test('restore during editing requires consent to discard changes', async ({page}
   await expect(page.locator('.gift h2')).toHaveText('Lamp');
   await expect(title).toHaveValue('');
 });
+
+test('editing in either list protects an unfinished new gift', async ({page}) => {
+  await signIn(page);
+  await addGift(page, 'Archived');
+  await page.locator('.fulfillment').click();
+  await expect(page.locator('#fulfilled-view')).toHaveText('Fulfilled (1)');
+  await openMobileEditor(page);
+  await addGift(page, 'Active');
+  await openMobileEditor(page);
+  const title = page.locator('#composer [name=title]');
+  await title.fill('Unfinished');
+  if (await page.locator('#editor-sheet').isVisible()) await page.locator('#close-sheet').click();
+  for (const view of ['active', 'fulfilled']) {
+    await page.locator(`#${view}-view`).click();
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.locator('.edit-item').click();
+    await expect(title).toHaveValue('Unfinished');
+  }
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.edit-item').click();
+  await expect(title).toHaveValue('Archived');
+});
