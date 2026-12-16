@@ -368,7 +368,7 @@ def wishlist(username: str, request: Request, db=Depends(get_db)):
         viewer = session_user(request, db)
         mine = bool(viewer and viewer["id"] == owner["id"])
     with operation("wishlist.items"):
-        rows = db.execute("SELECT items.*, guests.name AS reserved_by FROM items LEFT JOIN reservations ON reservations.item_id = items.id LEFT JOIN guests ON guests.id = reservations.guest_id WHERE owner_id = ? AND (items.fulfilled_at IS NULL OR ?) ORDER BY items.position, items.id", (owner["id"], mine)).fetchall()
+        rows = db.execute("SELECT items.*, guests.name AS reserved_by FROM items LEFT JOIN reservations ON reservations.item_id = items.id LEFT JOIN guests ON guests.id = reservations.guest_id WHERE items.owner_id = ? AND (items.fulfilled_at IS NULL OR ?) ORDER BY items.position, items.id", (owner["id"], mine)).fetchall()
     with operation("wishlist.links"):
         item_links = {}
         for link in db.execute("SELECT links.item_id, links.url FROM links JOIN items ON items.id = links.item_id WHERE items.owner_id = ? ORDER BY links.id", (owner["id"],)):
