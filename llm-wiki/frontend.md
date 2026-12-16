@@ -139,3 +139,5 @@ Owners can drag the six-dot handle or focus it and press Up/Down to reorder gift
 ### Fulfilled view (issue #8)
 
 Owners switch between Wishlist and Fulfilled using the same snapshot. Active order follows the DOM after drag or keyboard reordering. The archive reuses the gallery and editor, replaces booking controls with a local date, and hides Add and reorder controls. Metadata saves update the cached card without a list reload.
+
+While the order request is pending the archive switch is disabled. Switching edits in either view protects unfinished drafts; restoring the wish currently being edited requires explicit consent to discard that edit. If another session moved an item, its metadata response determines cache membership and counts.

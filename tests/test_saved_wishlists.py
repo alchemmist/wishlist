@@ -146,3 +146,22 @@ def test_fulfilled_wishes_are_private_and_restored_without_reservations():
         data = owner.get(url).json()
         assert [i['title'] for i in data['items']] == ['C', 'Updated']
         assert not data['items'][-1]['reserved']
+
+
+def test_failed_fulfillment_rolls_back_reservation_and_releases_writer():
+    seed()
+    url = '/api/wishlists/Alice'
+    with account('alice', raise_server_exceptions=False) as owner, account('eve') as viewer:
+        item = owner.post(url + '/items', json={'title': 'Lamp'}).json()
+        path = f"/api/items/{item['id']}"
+        assert viewer.post(path + '/reserve').is_success
+        db.execute("""CREATE TRIGGER fail_fulfillment BEFORE UPDATE OF fulfilled_at ON items
+                      BEGIN SELECT RAISE(ABORT, 'simulated failure'); END""")
+        db.commit()
+        try:
+            assert owner.put(path + '/fulfilled').status_code == 500
+            assert owner.get(url).json()['items'][0]['reserved'] is True
+        finally:
+            db.execute('DROP TRIGGER fail_fulfillment')
+            db.commit()
+        assert owner.put(path + '/fulfilled').is_success
