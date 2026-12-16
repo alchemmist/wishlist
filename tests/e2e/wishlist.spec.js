@@ -661,7 +661,7 @@ test('photo, title and actions share the top edge in editor and saved cards, inc
       const top = selector => document.querySelector(selector).getBoundingClientRect().top;
       return {
         editor: ['.photo-field', '#composer [name=title]', '.composer-actions button[type=submit]'].map(top),
-        saved: ['.gift .drawing', '.gift h2', '.gift .reservation-switch', '.gift .order-handle', '.gift .edit-item', '.gift .delete-item'].map(top),
+        saved: ['.gift .drawing', '.gift h2', '.gift .reservation-switch', '.gift .order-handle', '.gift .edit-item', '.gift .archive-item', '.gift .delete-item'].map(top),
         underline: getComputedStyle(document.querySelector('#composer [name=title]')).borderBottomColor,
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
@@ -1458,8 +1458,16 @@ test('owner can drag gifts through a placeholder and persist the public order', 
   await page.mouse.down();
   await expect(page.locator('.gift-gap')).toBeVisible();
   await page.mouse.move(grip.x,third.y+third.height-2,{steps:8});
+  let releaseOrder;
+  const pendingOrder = new Promise(resolve => { releaseOrder = resolve; });
+  await page.route('**/order', async route => { await pendingOrder; await route.continue(); }, {times: 1});
   const saved = page.waitForResponse(r => r.url().endsWith('/order'));
-  await page.mouse.up(); expect((await saved).ok()).toBe(true);
+  await page.mouse.up();
+  await expect(page.locator('#archived-view')).toBeDisabled();
+  releaseOrder();
+  expect((await saved).ok()).toBe(true);
+  await page.locator('#archived-view').click();
+  await page.locator('#active-view').click();
   await expect(page.locator('.gift h2')).toHaveText(['Second','Third','First']);
   await expect(page.locator('#items')).not.toHaveAttribute('aria-busy', 'true');
   const keyboardSave = page.waitForResponse(r => r.url().endsWith('/order'));
@@ -1486,4 +1494,88 @@ test('holding a gift at the top edge scrolls a long list and Escape cancels', as
   await page.keyboard.press('Escape'); await page.mouse.up();
   await expect(page.locator('.gift-gap')).toHaveCount(0);
   await expect(page.locator('.gift h2').last()).toHaveText('Gift 19');
+});
+
+test('owner can archive, edit and restore a wish', async ({page}) => {
+  const owner = await signIn(page);
+  await addGift(page, 'Camera', true);
+  const snapshot = async () => (await (await page.request.get(`/api/wishlists/${owner}`)).json()).items[0];
+  const original = await snapshot();
+  const button = name => page.getByRole('button', {name, exact: true});
+  const archive = button('Archive Camera');
+  await expect(page.locator('.edit-item + .archive-item + .delete-item')).toBeVisible();
+  await expect(archive).toHaveText('');
+  await expect(archive.locator('svg')).toBeVisible();
+  await archive.click();
+  await button('Archived (1)').click();
+  await expect(page.locator('.gift time')).toBeVisible();
+  await expect(page.locator('.gift .product-photo')).toBeVisible();
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await button('Edit Camera').click();
+  await page.locator('#composer [name=title]').fill('Film camera');
+  await button('Save').click();
+  await expect(page.locator('.gift h2')).toHaveText('Film camera');
+  await button('Restore Film camera').click();
+  await button('Wishlist (1)').click();
+  await expect(page.locator('.gift h2')).toHaveText('Film camera');
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  expect(await snapshot()).toEqual({...original, title: 'Film camera'});
+});
+
+test('restore during editing requires consent to discard changes', async ({page}) => {
+  await signIn(page);
+  await addGift(page, 'Lamp');
+  await page.locator('.archive-item').click();
+  await page.getByRole('button', {name: 'Archived (1)'}).click();
+  await page.locator('.edit-item').click();
+  const title = page.locator('#composer [name=title]');
+  await title.fill('Draft');
+  if (await page.locator('#editor-sheet').isVisible()) await page.locator('#close-sheet').click();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('.archive-item').click();
+  await expect(title).toHaveValue('Draft');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.archive-item').click();
+  await page.getByRole('button', {name: 'Wishlist (1)'}).click();
+  await expect(page.locator('.gift h2')).toHaveText('Lamp');
+  await expect(title).toHaveValue('');
+});
+
+test('editing in either list protects an unfinished new gift', async ({page}) => {
+  await signIn(page);
+  await addGift(page, 'Archived');
+  await page.locator('.archive-item').click();
+  await expect(page.locator('#archived-view')).toHaveText('Archived (1)');
+  await openMobileEditor(page);
+  await addGift(page, 'Active');
+  await openMobileEditor(page);
+  const title = page.locator('#composer [name=title]');
+  await title.fill('Unfinished');
+  if (await page.locator('#editor-sheet').isVisible()) await page.locator('#close-sheet').click();
+  for (const view of ['active', 'archived']) {
+    await page.locator(`#${view}-view`).click();
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.locator('.edit-item').click();
+    await expect(title).toHaveValue('Unfinished');
+  }
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.edit-item').click();
+  await expect(title).toHaveValue('Archived');
+});
+
+test('metadata save follows a wish moved by another session', async ({page}) => {
+  await signIn(page);
+  const gift = await addGift(page, 'Camera');
+  const path = `/api/items/${await gift.getAttribute('data-id')}/archived`;
+  for (const [method, view, title] of [['PUT', 'archived', 'Film'], ['DELETE', 'active', 'Digital']]) {
+    await page.locator('.edit-item').click();
+    await page.locator('#composer [name=title]').fill(title);
+    expect((await page.request.fetch(path, {method})).ok()).toBe(true);
+    await page.locator('#composer [type=submit]').click();
+    await expect(page.locator('.gift')).toHaveCount(0);
+    await expect(page.locator('#wish-views [aria-pressed=true]')).toHaveText(/\(0\)$/);
+    await page.locator(`#${view}-view`).click();
+    await expect(page.locator('.gift h2')).toHaveText([title]);
+    await expect(page.locator('#wish-views [aria-pressed=true]')).toHaveText(/\(1\)$/);
+  }
 });

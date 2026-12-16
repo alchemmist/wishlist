@@ -28,6 +28,7 @@ def connect(path: Path, initialize: bool = True) -> sqlite3.Connection:
         if initialize:
             try:
                 db.execute('BEGIN IMMEDIATE')
+                db.execute("ALTER TABLE items ADD COLUMN IF NOT EXISTS archived_at TEXT")
                 for statement in SAVED_WISHLISTS_SCHEMA.split(';'):
                     if statement.strip():
                         db.execute(statement)
@@ -90,7 +91,10 @@ def connect(path: Path, initialize: bool = True) -> sqlite3.Connection:
     # Keep SQLite's built-in NOCASE unchanged: changing an existing collation
     # without rebuilding its indexes silently corrupts lookups on old databases.
     with db:
-        if "creation_key" not in {row["name"] for row in db.execute("PRAGMA table_info(items)")}:
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
+        if "archived_at" not in columns:
+            db.execute("ALTER TABLE items ADD COLUMN archived_at TEXT")
+        if "creation_key" not in columns:
             db.execute("ALTER TABLE items ADD COLUMN creation_key TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS items_creation_key ON items(owner_id, creation_key)")
         # Preserve existing photos without copying objects or resurrecting deleted images.

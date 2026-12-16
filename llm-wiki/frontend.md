@@ -135,3 +135,9 @@ motion; scrolling geometry is measured after the entrance finishes.
 Reservation switches update optimistically on authenticated clicks or guest name confirmation. Duplicate submissions are blocked while the POST is pending. On success only the card changes; on failure the previous switch state returns with an error message.
 
 Owners can drag the six-dot handle or focus it and press Up/Down to reorder gifts. Pointer cancellation or Escape discards the drag. The order endpoint checks ownership and compares the previous order under the write lock; a stale list is refreshed rather than overwriting another edit. Both databases use the existing item position column.
+
+### Archived view (issue #8)
+
+The archive box sits between Edit and Delete and becomes a restore arrow on archived cards. Owners switch between Wishlist and Archived using the same snapshot. Active order follows the DOM after drag or keyboard reordering. The archive reuses the gallery and editor, replaces booking controls with a local date, and hides Add and reorder controls. Metadata saves update the cached card without a list reload.
+
+While the order request is pending the archive switch is disabled. Switching edits in either view protects unfinished drafts; restoring the wish currently being edited requires explicit consent to discard that edit. If another session moved an item, its metadata response determines cache membership and counts.
