@@ -222,6 +222,7 @@ function card(item, index = 0, authenticated = undefined) {
     remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
     remove.onclick = () => deleteGift(item.id);
     if (!item.fulfilled_at) titleRow.append(orderHandle(node, item.title, async (previous, ids) => {
+      $('#fulfilled-view').disabled = true;
       try {
         const response = await fetch('/api/wishlists/' + encodeURIComponent(username) + '/order', {
           method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify({previous, ids})
@@ -230,7 +231,7 @@ function card(item, index = 0, authenticated = undefined) {
       } catch {
         showNotice('Could not confirm the gift order. Refreshing the list.');
         await load();
-      }
+      } finally { $('#fulfilled-view').disabled = false; }
     }));
     titleRow.append(edit, remove);
   }
@@ -527,14 +528,17 @@ $('#active-view').onclick = () => switchView(false);
 $('#fulfilled-view').onclick = () => switchView(true);
 async function changeFulfillment(item) {
   if (composerBusy) return;
-  if (String(item.id) === form.dataset.id) {
+  const editing = String(item.id) === form.dataset.id;
+  if (editing && !item.fulfilled_at) {
     showNotice('Save or cancel your edit first.');
     return;
   }
+  if (editing && !confirm('Restore this wish and discard your unsaved edits?')) return;
   setComposerBusy(true);
   try {
     const response = await fetch(`/api/items/${item.id}/fulfilled`, {method: item.fulfilled_at ? 'DELETE' : 'PUT'});
     if (!response.ok) throw new Error();
+    if (editing) { resetComposer(); closeSheet(); }
     await load();
   } catch { showNotice('Could not confirm the change. Please try again.'); }
   finally { setComposerBusy(false); }

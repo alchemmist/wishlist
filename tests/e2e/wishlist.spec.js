@@ -1458,8 +1458,16 @@ test('owner can drag gifts through a placeholder and persist the public order', 
   await page.mouse.down();
   await expect(page.locator('.gift-gap')).toBeVisible();
   await page.mouse.move(grip.x,third.y+third.height-2,{steps:8});
+  let releaseOrder;
+  const pendingOrder = new Promise(resolve => { releaseOrder = resolve; });
+  await page.route('**/order', async route => { await pendingOrder; await route.continue(); }, {times: 1});
   const saved = page.waitForResponse(r => r.url().endsWith('/order'));
-  await page.mouse.up(); expect((await saved).ok()).toBe(true);
+  await page.mouse.up();
+  await expect(page.locator('#fulfilled-view')).toBeDisabled();
+  releaseOrder();
+  expect((await saved).ok()).toBe(true);
+  await page.locator('#fulfilled-view').click();
+  await page.locator('#active-view').click();
   await expect(page.locator('.gift h2')).toHaveText(['Second','Third','First']);
   await expect(page.locator('#items')).not.toHaveAttribute('aria-busy', 'true');
   const keyboardSave = page.waitForResponse(r => r.url().endsWith('/order'));
@@ -1508,4 +1516,23 @@ test('owner can fulfill, edit and restore a wish', async ({page}) => {
   await expect(page.locator('.gift h2')).toHaveText('Film camera');
   await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
   expect(await snapshot()).toEqual({...original, title: 'Film camera'});
+});
+
+test('restore during editing requires consent to discard changes', async ({page}) => {
+  await signIn(page);
+  await addGift(page, 'Lamp');
+  await page.locator('.fulfillment').click();
+  await page.getByRole('button', {name: 'Fulfilled (1)'}).click();
+  await page.locator('.edit-item').click();
+  const title = page.locator('#composer [name=title]');
+  await title.fill('Draft');
+  if (await page.locator('#editor-sheet').isVisible()) await page.locator('#close-sheet').click();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('.fulfillment').click();
+  await expect(title).toHaveValue('Draft');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('.fulfillment').click();
+  await page.getByRole('button', {name: 'Wishlist (1)'}).click();
+  await expect(page.locator('.gift h2')).toHaveText('Lamp');
+  await expect(title).toHaveValue('');
 });
