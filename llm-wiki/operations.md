@@ -224,3 +224,11 @@ to settle before reloading or reading another account's view. The dedicated
 optimistic-UI test still asserts the immediate state before releasing its gate,
 then waits for its final release before ending. Guest persistence, signed-in
 persistence and optimistic recovery passed 36 repeated checks across all profiles.
+
+## PR beta workflows
+
+`pr-beta-build.yml` builds and tests internal, non-draft PRs with read-only permissions.
+`pr-beta.yml` runs on `workflow_run` from the default branch. Only `publish` uses
+`socrat-beta`. After publication, `verify` uses the validated PR number and SHA
+from job outputs, checks the public revision and page, then rechecks the PR before
+writing the link. Verification belongs to the default-branch run, not the PR checks.
