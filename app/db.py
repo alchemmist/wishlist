@@ -28,7 +28,7 @@ def connect(path: Path, initialize: bool = True) -> sqlite3.Connection:
         if initialize:
             try:
                 db.execute('BEGIN IMMEDIATE')
-                db.execute("ALTER TABLE items ADD COLUMN IF NOT EXISTS fulfilled_at TEXT")
+                db.execute("ALTER TABLE items ADD COLUMN IF NOT EXISTS archived_at TEXT")
                 for statement in SAVED_WISHLISTS_SCHEMA.split(';'):
                     if statement.strip():
                         db.execute(statement)
@@ -92,8 +92,8 @@ def connect(path: Path, initialize: bool = True) -> sqlite3.Connection:
     # without rebuilding its indexes silently corrupts lookups on old databases.
     with db:
         columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
-        if "fulfilled_at" not in columns:
-            db.execute("ALTER TABLE items ADD COLUMN fulfilled_at TEXT")
+        if "archived_at" not in columns:
+            db.execute("ALTER TABLE items ADD COLUMN archived_at TEXT")
         if "creation_key" not in columns:
             db.execute("ALTER TABLE items ADD COLUMN creation_key TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS items_creation_key ON items(owner_id, creation_key)")

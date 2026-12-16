@@ -27,10 +27,10 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         source = connect(path)
         source.execute("INSERT INTO users(id, sub, username) VALUES (1, 'a', 'Alice'), (2, 'b', 'Bob')")
         if legacy:
-            source.execute('ALTER TABLE items DROP COLUMN fulfilled_at')
+            source.execute('ALTER TABLE items DROP COLUMN archived_at')
             source.execute('DROP TABLE saved_wishlists')
         else:
-            source.execute("INSERT INTO items(owner_id, title, fulfilled_at) VALUES (1, 'Old', '2026-01-01T00:00:00+00:00')")
+            source.execute("INSERT INTO items(owner_id, title, archived_at) VALUES (1, 'Old', '2026-01-01T00:00:00+00:00')")
             if source_schema == 'reordered':
                 source.execute('DROP TABLE saved_wishlists')
                 source.execute('CREATE TABLE saved_wishlists (owner_id INTEGER NOT NULL REFERENCES users(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(user_id, owner_id))')
@@ -41,7 +41,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         if legacy:
             with psycopg.connect(scoped_url) as raw:
                 raw.execute('DROP TABLE saved_wishlists')
-                raw.execute('ALTER TABLE items DROP COLUMN fulfilled_at')
+                raw.execute('ALTER TABLE items DROP COLUMN archived_at')
         monkeypatch.setenv('WISHLIST_DATABASE_URL', scoped_url)
         from fastapi.testclient import TestClient
         from app.main import app
@@ -75,17 +75,17 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
                 assert alice.delete('/api/saved-wishlists/Bob').json() == {'saved': False}
                 assert alice.get('/api/saved-wishlists').json() == {'wishlists': []}
                 wishlist_url = '/api/wishlists/Alice'
-                imported = alice.get(wishlist_url).json()['fulfilled']
+                imported = alice.get(wishlist_url).json()['archived']
                 assert [item['title'] for item in imported] == ([] if legacy else ['Old'])
                 gift = alice.post(wishlist_url + '/items', json={'title': 'New'}).json()
                 path = f"/api/items/{gift['id']}"
-                assert alice.put(path + '/fulfilled').is_success
-                assert alice.get(wishlist_url).json()['fulfilled'][0]['title'] == 'New'
+                assert alice.put(path + '/archived').is_success
+                assert alice.get(wishlist_url).json()['archived'][0]['title'] == 'New'
                 bob = account('b')
                 public = bob.get(wishlist_url).json()
-                assert public['items'] == [] and 'fulfilled' not in public
+                assert public['items'] == [] and 'archived' not in public
                 assert bob.post(path + '/reserve').status_code == 404
-                assert alice.delete(path + '/fulfilled').is_success
+                assert alice.delete(path + '/archived').is_success
                 assert bob.post(path + '/reserve').is_success
         finally:
             app.dependency_overrides.pop(get_db, None)

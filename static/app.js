@@ -221,8 +221,8 @@ function card(item, index = 0, authenticated = undefined) {
     remove.type = 'button'; remove.setAttribute('aria-label', 'Delete ' + item.title);
     remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
     remove.onclick = () => deleteGift(item.id);
-    if (!item.fulfilled_at) titleRow.append(orderHandle(node, item.title, async (previous, ids) => {
-      $('#fulfilled-view').disabled = true;
+    if (!item.archived_at) titleRow.append(orderHandle(node, item.title, async (previous, ids) => {
+      $('#archived-view').disabled = true;
       try {
         const response = await fetch('/api/wishlists/' + encodeURIComponent(username) + '/order', {
           method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify({previous, ids})
@@ -231,9 +231,18 @@ function card(item, index = 0, authenticated = undefined) {
       } catch {
         showNotice('Could not confirm the gift order. Refreshing the list.');
         await load();
-      } finally { $('#fulfilled-view').disabled = false; }
+      } finally { $('#archived-view').disabled = false; }
     }));
-    titleRow.append(edit, remove);
+    const archive = el('button', null, 'archive-item');
+    archive.type = 'button';
+    archive.title = item.archived_at ? 'Restore' : 'Archive';
+    archive.setAttribute('aria-label', archive.title + ' ' + item.title);
+    const icon = item.archived_at
+      ? '<path d="M3 10h11a7 7 0 0 1 7 7v2M9 4l-6 6 6 6"/>'
+      : '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>';
+    archive.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
+    archive.onclick = () => toggleArchive(item);
+    titleRow.append(edit, archive, remove);
   }
   content.append(titleRow);
   if (item.price) content.append(el('p', item.price, 'gift-price'));
@@ -253,19 +262,13 @@ function card(item, index = 0, authenticated = undefined) {
   }
   if (links.childElementCount) content.append(links);
   const control = el('div', null, 'reservation-control');
-  if (item.mine) {
-    const action = el('button', item.fulfilled_at ? 'Restore' : 'Mark as fulfilled', 'fulfillment');
-    action.type = 'button';
-    action.onclick = () => changeFulfillment(item);
-    content.append(action);
-    if (item.fulfilled_at) {
-      const date = new Date(item.fulfilled_at);
-      const time = el('time', date.toLocaleDateString(undefined, {dateStyle: 'medium'}), 'fulfilled-date');
-      time.dateTime = item.fulfilled_at;
-      control.append(time);
-      node.append(figure, content, control);
-      return node;
-    }
+  if (item.archived_at) {
+    const date = new Date(item.archived_at);
+    const time = el('time', date.toLocaleDateString(undefined, {dateStyle: 'medium'}), 'archived-date');
+    time.dateTime = item.archived_at;
+    control.append(time);
+    node.append(figure, content, control);
+    return node;
   }
   const toggle = el('button', null, 'reservation-switch');
   toggle.type = 'button'; toggle.setAttribute('role', 'switch');
@@ -493,25 +496,25 @@ function updateViews() {
   $('#wish-views').hidden = !ownerLists;
   if (!ownerLists) return;
   $('#active-view').textContent = `Wishlist (${ownerLists.items.length})`;
-  $('#fulfilled-view').textContent = `Fulfilled (${ownerLists.fulfilled.length})`;
+  $('#archived-view').textContent = `Archived (${ownerLists.archived.length})`;
   $('#active-view').setAttribute('aria-pressed', String(!archiveOpen));
-  $('#fulfilled-view').setAttribute('aria-pressed', String(archiveOpen));
+  $('#archived-view').setAttribute('aria-pressed', String(archiveOpen));
 }
 function displayWishes(data) {
   hideOwnerTip();
   updateViews();
   form.hidden = !data.mine || (archiveOpen && !form.dataset.id);
   syncEditor();
-  const items = archiveOpen ? data.fulfilled : data.items;
+  const items = archiveOpen ? data.archived : data.items;
   for (const figure of document.querySelectorAll('#items .drawing')) forgetGallery(figure);
   $('#items').replaceChildren(...items.map((item, index) => card(item, index, data.can_save)));
   $('#empty').hidden = !!items.length;
-  if (!items.length) $('#empty').textContent = archiveOpen ? 'No fulfilled wishes yet.' :
+  if (!items.length) $('#empty').textContent = archiveOpen ? 'No archived wishes yet.' :
     data.mine ? 'The list is empty. Add your first gift.' : 'Nothing here yet.';
   ensureZoom();
 }
-function switchView(fulfilled) {
-  if (composerBusy || !ownerLists || archiveOpen === fulfilled) return;
+function switchView(archived) {
+  if (composerBusy || !ownerLists || archiveOpen === archived) return;
   if (form.dataset.id) {
     showNotice('Save or cancel your edit before switching lists.');
     return;
@@ -521,22 +524,22 @@ function switchView(fulfilled) {
     const byId = new Map(ownerLists.items.map(item => [String(item.id), item]));
     ownerLists.items = [...document.querySelectorAll('#items .gift')].map(node => byId.get(node.dataset.id));
   }
-  archiveOpen = fulfilled;
+  archiveOpen = archived;
   displayWishes(ownerLists);
 }
 $('#active-view').onclick = () => switchView(false);
-$('#fulfilled-view').onclick = () => switchView(true);
-async function changeFulfillment(item) {
+$('#archived-view').onclick = () => switchView(true);
+async function toggleArchive(item) {
   if (composerBusy) return;
   const editing = String(item.id) === form.dataset.id;
-  if (editing && !item.fulfilled_at) {
+  if (editing && !item.archived_at) {
     showNotice('Save or cancel your edit first.');
     return;
   }
   if (editing && !confirm('Restore this wish and discard your unsaved edits?')) return;
   setComposerBusy(true);
   try {
-    const response = await fetch(`/api/items/${item.id}/fulfilled`, {method: item.fulfilled_at ? 'DELETE' : 'PUT'});
+    const response = await fetch(`/api/items/${item.id}/archived`, {method: item.archived_at ? 'DELETE' : 'PUT'});
     if (!response.ok) throw new Error();
     if (editing) { resetComposer(); closeSheet(); }
     await load();
@@ -581,7 +584,7 @@ async function load(parent = null) {
       setWishlistSaving(data);
       document.title = data.owner.username + ' / Wishlist';
       $('#owner-name').textContent = data.owner.name || data.owner.username;
-      ownerLists = data.mine ? { ...data, items: [...data.items], fulfilled: [...(data.fulfilled || [])] } : null;
+      ownerLists = data.mine ? { ...data, items: [...data.items], archived: [...(data.archived || [])] } : null;
       if (!ownerLists) archiveOpen = false;
       displayWishes(ownerLists || data);
     } finally { render.end(); }
@@ -797,17 +800,17 @@ function completeSaveProgress() {
 function updateSavedCard(item) {
   const previous = $('#items [data-id="' + item.id + '"]');
   if (ownerLists) {
-    const fulfilled = Boolean(item.fulfilled_at);
-    const target = fulfilled ? 'fulfilled' : 'items';
-    const other = fulfilled ? 'items' : 'fulfilled';
+    const archived = Boolean(item.archived_at);
+    const target = archived ? 'archived' : 'items';
+    const other = archived ? 'items' : 'archived';
     ownerLists[other] = ownerLists[other].filter(value => value.id !== item.id);
     const items = ownerLists[target];
     const index = items.findIndex(value => value.id === item.id);
     if (index < 0) items.push(item); else items[index] = item;
-    if (fulfilled) items.sort((a, b) => b.fulfilled_at.localeCompare(a.fulfilled_at));
+    if (archived) items.sort((a, b) => b.archived_at.localeCompare(a.archived_at));
     updateViews();
     // Another session may have moved this wish while the editor was open.
-    if (fulfilled !== archiveOpen) {
+    if (archived !== archiveOpen) {
       const figure = previous?.querySelector('.drawing');
       if (figure) forgetGallery(figure);
       previous?.remove();

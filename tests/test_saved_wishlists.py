@@ -121,47 +121,47 @@ def test_gift_order_rejects_stale_incomplete_and_foreign_updates():
         assert [i['id'] for i in eve.get(path).json()['items']] == ids[::-1]
 
 
-def test_fulfilled_wishes_are_private_and_restored_without_reservations():
+def test_archived_wishes_are_private_and_restored_without_reservations():
     seed()
     url = '/api/wishlists/Alice'
     with account('alice') as owner, account('eve') as viewer, TestClient(app) as guest:
         ids = [owner.post(url + '/items', json={'title': title}).json()['id'] for title in ('A', 'B', 'C')]
         gift = f'/api/items/{ids[1]}'
-        archive = gift + '/fulfilled'
+        archive = gift + '/archived'
         assert viewer.post(gift + '/reserve').is_success
         assert viewer.put(archive).status_code == 403
         assert guest.put(archive).status_code == 401
-        stamp = owner.put(archive).json()['fulfilled_at']
-        assert stamp and owner.put(archive).json()['fulfilled_at'] == stamp
+        stamp = owner.put(archive).json()['archived_at']
+        assert stamp and owner.put(archive).json()['archived_at'] == stamp
         for other in (viewer, guest):
             data = other.get(url).json()
-            assert 'fulfilled' not in data and [i['title'] for i in data['items']] == ['A', 'C']
+            assert 'archived' not in data and [i['title'] for i in data['items']] == ['A', 'C']
             assert other.post(gift + '/reserve', json={'name': 'Guest'}).status_code == 404
         assert viewer.delete(archive).status_code == 403
         assert owner.put(url + '/order', json={'previous': ids[::2], 'ids': ids[::-2]}).is_success
-        assert owner.patch(gift, json={'title': 'Updated'}).json()['fulfilled_at'] == stamp
-        assert owner.put(f'/api/items/{ids[0]}/fulfilled').is_success
-        assert [i['title'] for i in owner.get(url).json()['fulfilled']] == ['A', 'Updated']
+        assert owner.patch(gift, json={'title': 'Updated'}).json()['archived_at'] == stamp
+        assert owner.put(f'/api/items/{ids[0]}/archived').is_success
+        assert [i['title'] for i in owner.get(url).json()['archived']] == ['A', 'Updated']
         assert owner.delete(archive).is_success
         data = owner.get(url).json()
         assert [i['title'] for i in data['items']] == ['C', 'Updated']
         assert not data['items'][-1]['reserved']
 
 
-def test_failed_fulfillment_rolls_back_reservation_and_releases_writer():
+def test_failed_archive_rolls_back_reservation_and_releases_writer():
     seed()
     url = '/api/wishlists/Alice'
     with account('alice', raise_server_exceptions=False) as owner, account('eve') as viewer:
         item = owner.post(url + '/items', json={'title': 'Lamp'}).json()
         path = f"/api/items/{item['id']}"
         assert viewer.post(path + '/reserve').is_success
-        db.execute("""CREATE TRIGGER fail_fulfillment BEFORE UPDATE OF fulfilled_at ON items
+        db.execute("""CREATE TRIGGER fail_archive BEFORE UPDATE OF archived_at ON items
                       BEGIN SELECT RAISE(ABORT, 'simulated failure'); END""")
         db.commit()
         try:
-            assert owner.put(path + '/fulfilled').status_code == 500
+            assert owner.put(path + '/archived').status_code == 500
             assert owner.get(url).json()['items'][0]['reserved'] is True
         finally:
-            db.execute('DROP TRIGGER fail_fulfillment')
+            db.execute('DROP TRIGGER fail_archive')
             db.commit()
-        assert owner.put(path + '/fulfilled').is_success
+        assert owner.put(path + '/archived').is_success
