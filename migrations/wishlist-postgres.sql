@@ -9,3 +9,16 @@ CREATE INDEX item_images_order ON item_images(item_id,position,id);
 CREATE INDEX links_item ON links(item_id,id);
 CREATE TABLE saved_wishlists (user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE, owner_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(user_id, owner_id), CHECK(user_id <> owner_id));
 CREATE INDEX saved_wishlists_owner ON saved_wishlists(owner_id);
+CREATE TABLE IF NOT EXISTS wishlist_outbox (
+    event_id TEXT PRIMARY KEY,
+    follower BIGINT NOT NULL,
+    owner BIGINT NOT NULL,
+    item BIGINT REFERENCES items(id) ON DELETE CASCADE,
+    created BIGINT NOT NULL,
+    due BIGINT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (follower, owner) REFERENCES saved_wishlists(user_id, owner_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS wishlist_due ON wishlist_outbox(due);
+CREATE INDEX IF NOT EXISTS wishlist_follow ON wishlist_outbox(follower,owner);
+CREATE INDEX IF NOT EXISTS wishlist_item ON wishlist_outbox(item);

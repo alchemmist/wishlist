@@ -14,6 +14,19 @@ CREATE TABLE IF NOT EXISTS saved_wishlists (
     CHECK (user_id <> owner_id)
 );
 CREATE INDEX IF NOT EXISTS saved_wishlists_owner ON saved_wishlists(owner_id);
+CREATE TABLE IF NOT EXISTS wishlist_outbox (
+    event_id TEXT PRIMARY KEY,
+    follower BIGINT NOT NULL,
+    owner BIGINT NOT NULL,
+    item BIGINT REFERENCES items(id) ON DELETE CASCADE,
+    created BIGINT NOT NULL,
+    due BIGINT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (follower, owner) REFERENCES saved_wishlists(user_id, owner_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS wishlist_due ON wishlist_outbox(due);
+CREATE INDEX IF NOT EXISTS wishlist_follow ON wishlist_outbox(follower,owner);
+CREATE INDEX IF NOT EXISTS wishlist_item ON wishlist_outbox(item);
 """
 
 

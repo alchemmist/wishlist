@@ -27,6 +27,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         source = connect(path)
         source.execute("INSERT INTO users(id, sub, username) VALUES (1, 'a', 'Alice'), (2, 'b', 'Bob')")
         if legacy:
+            source.execute('DROP TABLE wishlist_outbox')
             source.execute('ALTER TABLE items DROP COLUMN archived_at')
             source.execute('DROP TABLE saved_wishlists')
         else:
@@ -40,6 +41,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         transfer(path, scoped_url)
         if legacy:
             with psycopg.connect(scoped_url) as raw:
+                raw.execute('DROP TABLE wishlist_outbox')
                 raw.execute('DROP TABLE saved_wishlists')
                 raw.execute('ALTER TABLE items DROP COLUMN archived_at')
         monkeypatch.setenv('WISHLIST_DATABASE_URL', scoped_url)
@@ -72,8 +74,18 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
                     assert alice.put('/api/saved-wishlists/bob').status_code == 200
                 assert alice.get('/api/saved-wishlists').json() == {'wishlists': [{'username': 'Bob', 'name': ''}]}
                 assert alice.get('/api/wishlists/Bob').json()['saved'] is True
+                monkeypatch.setenv('WISHLIST_NOTIFICATIONS', '1')
+                payload = {'title': 'Tea', 'request_id': str(uuid4())}
+                bob = account('b')
+                for _ in range(2):
+                    assert bob.post('/api/wishlists/Bob/items', json=payload).is_success
+                from app.notification_worker import transaction
+                with transaction() as events:
+                    assert events.execute('SELECT COUNT(*) FROM wishlist_outbox').fetchone()[0] == 1
                 assert alice.delete('/api/saved-wishlists/Bob').json() == {'saved': False}
                 assert alice.get('/api/saved-wishlists').json() == {'wishlists': []}
+                with transaction() as events:
+                    assert events.execute('SELECT COUNT(*) FROM wishlist_outbox').fetchone()[0] == 0
                 wishlist_url = '/api/wishlists/Alice'
                 imported = alice.get(wishlist_url).json()['archived']
                 assert [item['title'] for item in imported] == ([] if legacy else ['Old'])

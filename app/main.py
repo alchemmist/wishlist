@@ -27,6 +27,7 @@ from app.pg import close_pool
 from app.storage import Store
 from app.frontend import document_response, page, secure_response
 from app.middleware import RequestBodyLimitMiddleware
+from app.notifications import enqueue, enabled
 from authlib.integrations.starlette_client import OAuth
 from authlib.integrations.base_client.errors import OAuthError
 from joserfc.errors import JoseError
@@ -408,7 +409,9 @@ def save_wishlist(username: str, request: Request, db=Depends(get_db)):
         raise HTTPException(404, "No wishlist")
     if user["id"] == owner["id"]:
         raise HTTPException(400, "Your wishlist is already available in your account")
-    db.execute("INSERT INTO saved_wishlists(user_id, owner_id) VALUES (?, ?) ON CONFLICT(user_id, owner_id) DO NOTHING", (user["id"], owner["id"]))
+    saved = db.execute("INSERT INTO saved_wishlists(user_id, owner_id) VALUES (?, ?) ON CONFLICT(user_id, owner_id) DO NOTHING", (user["id"], owner["id"]))
+    if saved.rowcount and enabled():
+        enqueue(db, user["id"], owner["id"])
     db.commit()
     return {"saved": True}
 
@@ -461,12 +464,22 @@ def add_item(username: str, body: ItemIn, request: Request, db=Depends(get_db)):
     cursor = db.execute(
         """INSERT INTO items(owner_id, title, description, price, position, creation_key)
            VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position),0)+1 FROM items WHERE owner_id = ?), ?)
-           ON CONFLICT(owner_id, creation_key) DO UPDATE SET title=excluded.title, description=excluded.description, price=excluded.price
+           ON CONFLICT(owner_id, creation_key) DO NOTHING
            RETURNING id""",
         (user["id"], title, body.description.strip(), body.price.strip(), user["id"], str(body.request_id) if body.request_id else None),
     )
-    item_id = cursor.fetchone()["id"]
+    inserted = cursor.fetchone()
     cursor.close()
+    if inserted is None:
+        item_id = db.execute("""UPDATE items SET title=?, description=?, price=?
+            WHERE owner_id=? AND creation_key=? RETURNING id""",
+            (title, body.description.strip(), body.price.strip(), user["id"], str(body.request_id))).fetchone()["id"]
+    else:
+        item_id = inserted["id"]
+        if enabled():
+            followers = db.execute("SELECT user_id FROM saved_wishlists WHERE owner_id=?", (user["id"],))
+            for follower in followers:
+                enqueue(db, follower["user_id"], user["id"], item_id)
     db.execute("DELETE FROM links WHERE item_id = ?", (item_id,))
     for url in urls:
         db.execute("INSERT INTO links(item_id, url) VALUES (?, ?)", (item_id, url))
