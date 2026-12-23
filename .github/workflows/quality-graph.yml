@@ -35,7 +35,7 @@ jobs:
       - name: Collect Quality Graph declaration and generated files result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: graph
@@ -43,7 +43,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -85,7 +85,7 @@ jobs:
       - name: Collect English publication language result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: docs-language
@@ -93,7 +93,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -141,7 +141,7 @@ jobs:
       - name: Collect GitHub workflow syntax and expressions result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: workflow-syntax
@@ -149,7 +149,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -193,7 +193,7 @@ jobs:
       - name: Collect Python syntax result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: python-syntax
@@ -201,7 +201,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -250,7 +250,7 @@ jobs:
       - name: Collect JavaScript syntax result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: javascript-syntax
@@ -258,7 +258,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -320,7 +320,7 @@ jobs:
       - name: Collect Sharp/libvips lossless optimizer and dependency audit result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: image-optimizer
@@ -328,7 +328,7 @@ jobs:
           adapter: junit
           report-path: reports/image-optimizer.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -374,7 +374,7 @@ jobs:
       - name: Collect API, concurrency, migrations and storage tests result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: unit
@@ -382,7 +382,7 @@ jobs:
           adapter: junit
           report-path: reports/pytest.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -436,7 +436,7 @@ jobs:
       - name: Collect Python application and CI dependency audit result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: python-audit
@@ -444,7 +444,7 @@ jobs:
           adapter: exit-code
           report-path: reports/python-audit.log
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -500,7 +500,7 @@ jobs:
       - name: Collect npm dependency audit result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: npm-audit
@@ -508,7 +508,7 @@ jobs:
           adapter: exit-code
           report-path: reports/npm-audit.log
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -583,7 +583,7 @@ jobs:
       - name: Collect E2E desktop Chromium result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: e2e-desktop-chromium
@@ -591,7 +591,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -671,7 +671,7 @@ jobs:
       - name: Collect E2E desktop Firefox result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: e2e-desktop-firefox
@@ -679,7 +679,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -759,7 +759,7 @@ jobs:
       - name: Collect E2E mobile Chromium (Pixel 7) result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: e2e-mobile-chromium
@@ -767,7 +767,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -847,7 +847,7 @@ jobs:
       - name: Collect E2E mobile WebKit (iPhone 13) result
         id: quality-result
         if: always()
-        uses: alchemmist/quality-graph@f761872f667fac80fdb189fdb2138b21fcf3aaa6
+        uses: alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491
         with:
           operation: collect
           node-id: e2e-mobile-webkit
@@ -855,7 +855,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: ed687f3108923f6d9d0fbff1edb059b1cc6b3b1aa007209060df27f94dbf1a77
+          graph-digest: 2543933451fbda9deb667dac795be14f482da6817d5a02d829a9102b989fb642
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
