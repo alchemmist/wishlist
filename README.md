@@ -60,7 +60,7 @@ WAL.
 
 [`qg.yaml`](qg.yaml) is the source of truth for all twelve quality jobs:
 graph/workflow validation, Python/JavaScript syntax, the full pytest suite,
-Python/npm dependency audits and four browser E2E profiles. Quality Graph 0.2.9
+Python/npm dependency audits and four browser E2E profiles. Quality Graph 0.2.11
 requires the filename `qg.yaml`, not `qg.yml`.
 
 ```sh

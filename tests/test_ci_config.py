@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECTS = {'desktop-chromium', 'desktop-firefox', 'mobile-chromium', 'mobile-webkit'}
 CHECKS = {'graph', 'docs-language', 'workflow-syntax', 'python-syntax', 'javascript-syntax', 'unit', 'python-audit', 'npm-audit', 'image-optimizer'}
 E2E_NODES = {'e2e-' + project for project in PROJECTS}
-RUNTIME = 'alchemmist/quality-graph@6d7bfa5c266b4d44b21d5507e31a9ed166d6c491'
+RUNTIME = 'alchemmist/quality-graph@8c0ef29e3de49a9511f4ec391621e3e66d19316e'
 
 
 def load(path):
@@ -40,8 +40,8 @@ def test_quality_graph_contains_all_checks_and_browser_projects():
     assert graph['provider']['configuration']['runtime']['action'] == RUNTIME
     assert graph['provider']['configuration']['runtime']['publisher-action'] == RUNTIME
     requirements = (ROOT / 'requirements-quality.txt').read_text()
-    assert 'quality-graph-cli==0.2.9' in requirements
-    assert 'quality-graph-github==0.2.9' in requirements
+    assert 'quality-graph-cli==0.2.11' in requirements
+    assert 'quality-graph-github==0.2.11' in requirements
 
 
 def test_generated_checks_are_read_only_secretless_and_enforced():
