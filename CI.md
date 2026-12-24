@@ -2,10 +2,10 @@
 
 ## Source of truth
 
-The quality pipeline is declared in [`qg.yaml`](qg.yaml). Quality Graph 0.2.11
+The quality pipeline is declared in [`qg.yaml`](qg.yaml). Quality Graph 0.2.12
 accepts **only this filename**, not `qg.yml`. The CLI and GitHub provider are
 pinned together in `requirements-quality.txt`; execution and trusted publisher
-Actions are pinned to the immutable 0.2.11 release commit.
+Actions are pinned to the immutable 0.2.12 release commit.
 
 Generate and commit the complete output set after changing the declaration:
 
