@@ -1579,3 +1579,39 @@ test('metadata save follows a wish moved by another session', async ({page}) => 
     await expect(page.locator('#wish-views [aria-pressed=true]')).toHaveText(/\(1\)$/);
   }
 });
+
+test('Telegram pairing from a saved list and profile preferences', async ({page}) => {
+  const friend = await signIn(page);
+  await page.context().clearCookies();
+  await signIn(page);
+  await page.route('**/api/me', async route => {
+    const response = await route.fetch();
+    const data = await response.json(); data.user.notifications = true;
+    await route.fulfill({response, json:data});
+  });
+  let linked = false, enabled = true, pending = false;
+  await page.route('**/api/telegram', async route => {
+    const {action} = route.request().postDataJSON();
+    if (action === 'connect') pending = true;
+    if (action === 'disable') enabled = false;
+    if (action === 'disconnect') linked = false;
+    await route.fulfill({json:{linked, enabled, pending, username:'demo', version:'a'.repeat(32),
+      ...(action === 'connect' ? {url:'https://t.me/DemoBot?start=wl_fixture',qr:photo.buffer.toString('base64')} : {})}});
+  });
+  await page.goto('/' + friend);
+  await page.getByRole('button', {name:'Save wishlist', exact:true}).click();
+  await page.locator('#telegram-tip button').first().click();
+  const dialog = page.locator('#notifications');
+  await dialog.getByText('Connect Telegram').click();
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', 'https://t.me/DemoBot?start=wl_fixture');
+  linked = true; pending = false;
+  await expect(dialog).toContainText('@demo');
+  await dialog.getByRole('switch').click();
+  await expect(dialog.getByRole('switch')).toHaveAttribute('aria-checked','false');
+  await dialog.getByLabel('Close notifications').click();
+  await page.locator('.account-avatar').click();
+  await page.locator('.notification-settings').click();
+  page.once('dialog', d => d.accept());
+  await dialog.getByText('Disconnect Telegram').click();
+  await expect(dialog).toContainText('Not connected');
+});

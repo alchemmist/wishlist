@@ -383,6 +383,8 @@ function setWishlistSaving(data) {
       $('#save-wishlist-status').textContent = data.saved ? 'Wishlist saved.' : 'Removed from saved.';
       savedNoticeTimer = setTimeout(clearSavedNotice, 3000);
       void loadSavedWishlists();
+      if (data.saved) void suggestTelegram();
+      else $('#telegram-tip').hidden = true;
     } catch { $('#save-wishlist-status').textContent = 'Could not update saved wishlists. Please try again.'; }
     finally { button.disabled = false; }
   };
@@ -466,7 +468,16 @@ function setAccount(user) {
     options.hidden = !options.hidden; avatar.setAttribute('aria-expanded', String(!options.hidden));
     if (!options.hidden && event.detail === 0) ownList.focus();
   };
-  options.append(ownList, savedEntry, logout); menu.append(avatar, options); $('#account-slot').replaceChildren(menu);
+  options.append(ownList, savedEntry);
+  if (user.notifications) {
+    const settings = el('button', 'Notifications', 'notification-settings');
+    settings.onclick = () => {
+      closeSavedLists(); options.hidden = true; avatar.setAttribute('aria-expanded', 'false');
+      openNotifications();
+    };
+    options.append(settings);
+  }
+  options.append(logout); menu.append(avatar, options); $('#account-slot').replaceChildren(menu);
 }
 function showNotice(message, {duration = 0, source = ''} = {}) {
   const island = $('#save-progress');
@@ -1115,3 +1126,89 @@ phone.addEventListener('change', syncEditor);
 addEventListener('resize', positionSavedFlyout);
 phone.addEventListener('change', () => closeSavedLists({restoreFocus: $('#saved-sheet').open}));
 load(pageSpan.context);
+
+const notifications = $('#notifications');
+const telegramTip = $('#telegram-tip');
+let pairingTimer, pairingImage, settingsRequest = 0;
+async function telegramSettings(action, version = '') {
+  const response = await fetch('/api/telegram', {method: 'POST', headers: {
+    'Content-Type': 'application/json', 'X-Wishlist-Settings': '1'
+  }, body: JSON.stringify({action, version})});
+  if (!response.ok) throw new Error();
+  return response.json();
+}
+function releasePairing() {
+  clearTimeout(pairingTimer);
+  if (pairingImage) URL.revokeObjectURL(pairingImage);
+  pairingImage = null;
+  $('#telegram-actions').replaceChildren();
+}
+notifications.querySelector('header button').onclick = () => notifications.close();
+notifications.onclose = () => {
+  settingsRequest++; releasePairing(); $('.account-avatar')?.focus();
+};
+function openNotifications() {
+  telegramTip.hidden = true;
+  notifications.showModal();
+  void updateSettings('status');
+}
+async function updateSettings(action, version = '', polling = false) {
+  const seq = ++settingsRequest;
+  const state = $('#telegram-state'), actions = $('#telegram-actions');
+  const button = (text, run, cls = '') => {
+    const control = el('button', text, cls); control.onclick = run; actions.append(control);
+    return control;
+  };
+  if (!polling) { releasePairing(); state.textContent = 'Checking Telegram…'; }
+  try {
+    const data = await telegramSettings(action, version);
+    if (seq !== settingsRequest || !notifications.open) return;
+    const apply = op => updateSettings(op, data.version);
+    if (data.pending && (data.url || (polling && version === data.version))) {
+      if (data.url) {
+        state.textContent = 'Confirm in Socrat Bot within 10 minutes. Keep this link private.';
+        const link = el('a', 'Open Telegram ↗', 'telegram-primary');
+        link.href = data.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        const image = el('img'); image.alt = 'Scan with your phone to connect Telegram';
+        const bytes = Uint8Array.from(atob(data.qr), c => c.charCodeAt(0));
+        pairingImage = URL.createObjectURL(new Blob([bytes], {type:'image/png'}));
+        image.src = pairingImage; actions.append(image, link);
+        button('Cancel connection', () => apply('cancel'));
+      }
+      pairingTimer = setTimeout(() => updateSettings('status', data.version, true), 3000);
+      return;
+    }
+    releasePairing();
+    if (data.linked) {
+      state.textContent = data.username ? `Connected · @${data.username}` : 'Telegram connected';
+      const toggle = button('New wishes in saved lists', () => apply(data.enabled ? 'disable' : 'enable'), 'telegram-switch');
+      toggle.setAttribute('role','switch'); toggle.setAttribute('aria-checked', String(data.enabled));
+      button('Disconnect Telegram', () => {
+        if (confirm('Disconnect Telegram and stop Wishlist notifications?')) void apply('disconnect');
+      });
+    } else {
+      state.textContent = data.pending ? 'Connection pending. A new link will replace the previous one.' :
+        polling ? 'Connection cancelled or expired.' : 'Not connected';
+      button(data.pending ? 'Create new link' : 'Connect Telegram', () => apply('connect'), 'telegram-primary');
+      if (data.pending) button('Cancel connection', () => apply('cancel'));
+    }
+  } catch {
+    if (seq !== settingsRequest || !notifications.open) return;
+    releasePairing(); state.textContent = 'Could not check the connection. Please try again.';
+    button('Try again', () => updateSettings('status'));
+  }
+}
+async function suggestTelegram() {
+  try {
+    const user = await accountRequest;
+    if (!user?.notifications) return;
+    const key = 'wishlist:telegram-tip:' + user.username;
+    if (localStorage.getItem(key)) return;
+    const status = await telegramSettings('status');
+    localStorage.setItem(key, 'seen');
+    if (status.linked || status.pending || notifications.open) return;
+    telegramTip.hidden = false;
+    telegramTip.querySelector('button').onclick = openNotifications;
+    telegramTip.querySelector('button:last-child').onclick = () => { telegramTip.hidden = true; };
+  } catch { /* Optional suggestion must not affect saving. */ }
+}

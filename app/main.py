@@ -27,6 +27,7 @@ from app.pg import close_pool
 from app.storage import Store
 from app.frontend import document_response, page, secure_response
 from app.middleware import RequestBodyLimitMiddleware
+from app import pairing
 from app.notifications import enqueue, enabled
 from authlib.integrations.starlette_client import OAuth
 from authlib.integrations.base_client.errors import OAuthError
@@ -231,7 +232,25 @@ def me(request: Request, db=Depends(get_account_db)):
     user = session_user(request, db)
     if not user:
         return {"user": None}
-    return {"user": {"username": user["username"], "name": user["display_name"], "avatar": user["avatar"]}}
+    result = {"user": {"username": user["username"], "name": user["display_name"], "avatar": user["avatar"]}}
+    if enabled():
+        result["user"]["notifications"] = True
+    return result
+
+
+@app.post("/api/telegram")
+def telegram_settings(command: pairing.Command, request: Request):
+    if not enabled():
+        raise HTTPException(404)
+    if request.headers.get("x-wishlist-settings") != "1":
+        raise HTTPException(403)
+    db = connect(DATABASE_PATH, initialize=False)
+    try:
+        user = dict(require_user(request, db))
+    finally:
+        db.rollback()
+        db.close()
+    return pairing.execute(command, ISSUER, user)
 
 
 oauth = OAuth()
