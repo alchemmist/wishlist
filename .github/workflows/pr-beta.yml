@@ -1,92 +1,163 @@
-name: Publish verified PR beta
+name: Wishlist PR beta delivery
 on:
-  workflow_run:
-    workflows: [Build PR beta image]
-    types: [completed]
+    workflow_run:
+        workflows: [Request Wishlist PR beta, Build PR beta image]
+        types: [completed]
 permissions: {}
 jobs:
-  publish:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-latest
-    environment: socrat-beta
-    timeout-minutes: 35
-    permissions: {actions: read, pull-requests: read, contents: read}
-    outputs:
-      pr: ${{ steps.source.outputs.pr }}
-      sha: ${{ steps.source.outputs.sha }}
-    steps:
-      - name: Validate source and current PR
-        id: source
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const run = context.payload.workflow_run;
-            if (run.path !== '.github/workflows/pr-beta-build.yml' || run.pull_requests.length !== 1) throw Error('Unexpected source workflow or PR association');
-            const number = run.pull_requests[0].number;
-            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
-            if (pr.draft || pr.state !== 'open' || pr.head.repo.full_name !== process.env.GITHUB_REPOSITORY || pr.head.sha !== run.head_sha) return;
-            if (!Number.isSafeInteger(number) || !/^[0-9a-f]{40}$/.test(run.head_sha)) throw Error('Invalid source');
-            core.setOutput('sha', run.head_sha); core.setOutput('pr', number);
-      - uses: actions/download-artifact@v4
-        if: steps.source.outputs.sha != ''
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.event.workflow_run.id }}
-          name: beta-image-${{ steps.source.outputs.sha }}
-          path: ${{ runner.temp }}/incoming
-      - name: Copy without running PR code
-        if: steps.source.outputs.sha != ''
-        env:
-          USERNAME: ${{ secrets.BETA_HARBOR_USER }}
-          PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
-          PR: ${{ steps.source.outputs.pr }}
-          SHA: ${{ steps.source.outputs.sha }}
-        run: |
-          : "${USERNAME:?Missing beta robot username}" "${PASSWORD:?Missing beta robot password}"
-          umask 077
-          auth="$RUNNER_TEMP/registry.json"
-          trap 'rm -f "$auth"' EXIT
-          echo "$PASSWORD" | skopeo login --authfile "$auth" --username "$USERNAME" --password-stdin harbor.socrat.alchemmist.xyz
-          for delay in 10 30 60; do
-            if skopeo copy --dest-authfile "$auth" "docker-archive:$RUNNER_TEMP/incoming/beta.tar" "docker://harbor.socrat.alchemmist.xyz/wishlist-beta/wishlist-pr-$PR:$SHA"; then exit 0; fi
-            sleep "$delay"
-          done
-          skopeo copy --dest-authfile "$auth" "docker-archive:$RUNNER_TEMP/incoming/beta.tar" "docker://harbor.socrat.alchemmist.xyz/wishlist-beta/wishlist-pr-$PR:$SHA"
+    source:
+        if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            actions: read
+            pull-requests: read
+            contents: read
+        outputs:
+            pr: ${{ steps.source.outputs.pr }}
+            sha: ${{ steps.source.outputs.sha }}
+        steps:
+            - name: Validate source and current PR
+              id: source
+              uses: actions/github-script@v7
+              with:
+                  script: |
+                      const run = context.payload.workflow_run;
+                      if (run.pull_requests.length === 0) return;
+                      if (run.path !== '.github/workflows/pr-beta-build.yml' || run.pull_requests.length !== 1) throw Error('Unexpected source workflow or PR association');
+                      const number = run.pull_requests[0].number;
+                      const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
+                      if (pr.draft || pr.state !== 'open' || pr.head.repo.full_name !== process.env.GITHUB_REPOSITORY || pr.head.sha !== run.head_sha) return;
+                      if (!Number.isSafeInteger(number) || !/^[0-9a-f]{40}$/.test(run.head_sha)) throw Error('Invalid source');
+                      core.setOutput('sha', run.head_sha); core.setOutput('pr', number);
 
-  verify:
-    needs: publish
-    if: needs.publish.outputs.sha != '' && needs.publish.outputs.pr != ''
-    concurrency:
-      group: wishlist-beta-link-${{ needs.publish.outputs.pr }}
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    permissions: {pull-requests: write}
-    env:
-      PR: ${{ needs.publish.outputs.pr }}
-      URL: https://wishlist-pr-${{ needs.publish.outputs.pr }}.apps.socrat.alchemmist.xyz/
-      SHA: ${{ needs.publish.outputs.sha }}
-    steps:
-      - name: Wait for this exact revision over public HTTPS
-        run: |
-          for _ in {1..120}; do
-            if [[ "$(curl --max-time 8 -fsS "${URL}static/beta-revision.txt" || true)" == "$SHA" ]] && curl --max-time 8 -fsS "$URL" | grep -F '<title>Wishlist</title>' >/dev/null; then exit 0; fi
-            sleep 12
-          done
-          exit 1
-      - name: Publish the verified link once
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const args = {...context.repo, pull_number: Number(process.env.PR)};
-            const {data: pr} = await github.rest.pulls.get(args);
-            if (pr.state !== 'open' || pr.draft || pr.head.sha !== process.env.SHA) return;
-            const link = `PR beta: ${process.env.URL}`;
-            const block = `<!-- wishlist-beta -->\n${link}\n<!-- /wishlist-beta -->`;
-            const body = pr.body || '';
-            const cleaned = body.replace(/(?:\n\n)?<!-- wishlist-beta -->[\s\S]*?<!-- \/wishlist-beta -->/g, '');
-            const updated = cleaned + (cleaned ? '\n\n' : '') + block;
-            if (updated !== body) await github.rest.pulls.update({...args, body: updated});
-            const issue = {...context.repo, issue_number: args.pull_number};
-            const comments = await github.paginate(github.rest.issues.listComments, issue);
-            if (!comments.some(c => c.user.login === 'github-actions[bot]' && c.body === link)) await github.rest.issues.createComment({...issue, body: link});
+    build:
+      needs: source
+      if: needs.source.outputs.sha != ''
+      permissions:
+        contents: read
+      runs-on: ubuntu-latest
+      timeout-minutes: 20
+      env:
+        HEAD_SHA: ${{ needs.source.outputs.sha }}
+        PR: ${{ needs.source.outputs.pr }}
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            ref: ${{ needs.source.outputs.sha }}
+            persist-credentials: false
+        - name: Build and verify PostgreSQL preview
+          run: |
+            # Refuse symlinked PR paths before writing the generated build inputs.
+            test -z "$(find . -path ./.git -prune -o -type l -print -quit)"
+            printf '\nENV DATA_DIR=/tmp/wishlist PUBLIC_URL=https://wishlist-pr-%s.kosm.socrat.alchemmist.xyz\nUSER 65532:65532\n' "$PR" >> Dockerfile
+            cat >> Dockerfile <<'DOCKER'
+            COPY migrations /app/migrations
+            COPY .github/beta/prepare_postgres.py /app/prepare_postgres.py
+            COPY beta-start.sh /beta-start.sh
+            CMD ["/bin/bash", "/beta-start.sh"]
+            DOCKER
+            cp .github/beta/start.sh beta-start.sh
+            printf '%s\n' "$HEAD_SHA" > static/beta-revision.txt
+            docker build --tag "beta:$HEAD_SHA" .
+            docker pull postgres:16-bookworm
+            docker network create --internal preview
+            trap 'docker rm -f beta db >/dev/null 2>&1 || true; docker network rm preview >/dev/null' EXIT
+            docker run -d --name db --network preview -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16-bookworm
+            for _ in {1..60}; do docker exec db pg_isready -h 127.0.0.1 -U postgres >/dev/null && break; sleep 1; done
+            docker exec db createuser -U postgres kosm_test
+            docker exec db createdb -U postgres -O kosm_test kosm_test
+            docker run -d --name beta --network preview --cap-drop ALL --security-opt=no-new-privileges -e KOSM_POSTGRES_DSN=postgresql://kosm_test@db/kosm_test "beta:$HEAD_SHA"
+            for i in {1..45}; do
+              if docker exec beta python -c 'import urllib.request as u; assert b"<title>Wishlist</title>" in u.urlopen("http://localhost:8000/",timeout=2).read(); assert u.urlopen("http://localhost:8081/health",timeout=2).read()==b"ok"' 2>/dev/null; then break; fi
+              if [[ "$i" == 45 ]]; then exit 1; fi
+              sleep 2
+            done
+            docker exec beta python -c 'import urllib.request as u; assert b"Sketchbook" in u.urlopen("http://localhost:8000/api/wishlists/demo").read()'
+            docker exec beta python /app/prepare_postgres.py
+            test "$(docker exec db psql -U kosm_test -Atc 'select count(*) from items')" = 2
+            docker save "beta:$HEAD_SHA" -o "$RUNNER_TEMP/beta.tar"
+        - uses: actions/upload-artifact@v4
+          with:
+            name: beta-image-${{ needs.source.outputs.sha }}
+            path: ${{ runner.temp }}/beta.tar
+            retention-days: 1
+
+    publish:
+        needs: [source, build]
+        runs-on: ubuntu-latest
+        environment: socrat-beta
+        timeout-minutes: 40
+        permissions:
+            pull-requests: read
+        env:
+            PR: ${{ needs.source.outputs.pr }}
+            SHA: ${{ needs.source.outputs.sha }}
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: beta-image-${{ needs.source.outputs.sha }}
+                  path: ${{ runner.temp }}/incoming
+            - name: Install pinned registry client
+              run: GOBIN="$RUNNER_TEMP" go install github.com/regclient/regclient/cmd/regctl@v0.10.0
+            - name: Publish verified archive in bounded chunks
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  USERNAME: ${{ secrets.BETA_HARBOR_USER }}
+                  PASSWORD: ${{ secrets.BETA_HARBOR_PASSWORD }}
+              run: |
+                  test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.state == "open" and (.draft | not)) | .head.sha')" = "$SHA"
+                  umask 077
+                  export REGCTL_CONFIG="$RUNNER_TEMP/registry.json"
+                  trap 'rm -f "$REGCTL_CONFIG"' EXIT
+                  host=harbor.socrat.alchemmist.xyz
+                  target="$host/wishlist-beta/wishlist-pr-$PR:$SHA"
+                  ctl="$RUNNER_TEMP/regctl"
+                  "$ctl" registry set "$host" --blob-chunk 4194304 --blob-max 4194304
+                  printf '%s' "$PASSWORD" | "$ctl" registry login "$host" -u "$USERNAME" --pass-stdin
+                  for delay in 10 30 60; do
+                      if "$ctl" image import "$target" "$RUNNER_TEMP/incoming/beta.tar" && "$ctl" manifest digest "$target"; then exit 0; fi
+                      sleep "$delay"
+                  done
+                  exit 1
+
+    rollout:
+        name: Wait for Argo, Kosm and public HTTPS
+        needs: [source, publish]
+        if: needs.source.outputs.sha != '' && needs.source.outputs.pr != ''
+        concurrency:
+            group: wishlist-beta-link-${{ needs.source.outputs.pr }}
+            cancel-in-progress: true
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        permissions:
+            pull-requests: write
+        env:
+            PR: ${{ needs.source.outputs.pr }}
+            URL: https://wishlist-pr-${{ needs.source.outputs.pr }}.kosm.socrat.alchemmist.xyz/
+            SHA: ${{ needs.source.outputs.sha }}
+        steps:
+            - name: Wait for this exact revision over public HTTPS
+              run: |
+                  for _ in {1..120}; do
+                    status=$(curl --max-time 8 -fsS "https://wishlist-rollout-status.kosm.socrat.alchemmist.xyz/status/wishlist-pr-$PR" || true)
+                    if [[ -n "$status" ]] && jq -e --arg sha "$SHA" '.sha == $sha and .argoSync == "Synced" and .argoHealth == "Healthy" and .ready == true' <<<"$status" >/dev/null && [[ "$(curl --max-time 8 -fsS "${URL}static/beta-revision.txt" || true)" == "$SHA" ]] && curl --max-time 8 -fsS "$URL" | grep -F '<title>Wishlist</title>' >/dev/null; then exit 0; fi
+                    sleep 12
+                  done
+                  exit 1
+            - name: Publish the verified link once
+              uses: actions/github-script@v7
+              with:
+                  script: |
+                      const args = {...context.repo, pull_number: Number(process.env.PR)};
+                      const {data: pr} = await github.rest.pulls.get(args);
+                      if (pr.state !== 'open' || pr.draft || pr.head.sha !== process.env.SHA) return;
+                      const link = `PR beta: ${process.env.URL}`;
+                      const block = `<!-- wishlist-beta -->\n${link}\n<!-- /wishlist-beta -->`;
+                      const body = pr.body || '';
+                      const cleaned = body.replace(/(?:\n\n)?<!-- wishlist-beta -->[\s\S]*?<!-- \/wishlist-beta -->/g, '');
+                      const updated = cleaned + (cleaned ? '\n\n' : '') + block;
+                      if (updated !== body) await github.rest.pulls.update({...args, body: updated});
+                      const issue = {...context.repo, issue_number: args.pull_number};
+                      const comments = await github.paginate(github.rest.issues.listComments, issue);
+                      if (!comments.some(c => c.user.login === 'github-actions[bot]' && c.body === link)) await github.rest.issues.createComment({...issue, body: link});

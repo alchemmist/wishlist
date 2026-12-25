@@ -232,3 +232,12 @@ persistence and optimistic recovery passed 36 repeated checks across all profile
 `socrat-beta`. After publication, `verify` uses the validated PR number and SHA
 from job outputs, checks the public revision and page, then rechecks the PR before
 writing the link. Verification belongs to the default-branch run, not the PR checks.
+
+### Wishlist PR beta delivery
+
+The PR event only signals delivery. The default-branch workflow validates the current
+same-repository head, builds and smoke-tests it with synthetic PostgreSQL data on an
+unprivileged runner, and publishes the archive on a separate runner in `socrat-beta`.
+The final rollout job polls the read-only Argo/Kosm status projection, then verifies
+`/static/beta-revision.txt` and the page title over HTTPS before linking the PR.
+Current routes use `wishlist-pr-<number>.kosm.socrat.alchemmist.xyz`.
