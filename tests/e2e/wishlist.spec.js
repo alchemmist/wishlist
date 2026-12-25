@@ -1589,9 +1589,13 @@ test('Telegram pairing from a saved list and profile preferences', async ({page}
     const data = await response.json(); data.user.notifications = true;
     await route.fulfill({response, json:data});
   });
-  let linked = false, enabled = true, pending = false;
+  let linked = false, enabled = true, pending = false, failPoll = true;
   await page.route('**/api/telegram', async route => {
     const {action} = route.request().postDataJSON();
+    if (action === 'status' && pending && failPoll) {
+      failPoll = false;
+      return route.fulfill({status:503});
+    }
     if (action === 'connect') pending = true;
     if (action === 'disable') enabled = false;
     if (action === 'disconnect') linked = false;
@@ -1604,6 +1608,11 @@ test('Telegram pairing from a saved list and profile preferences', async ({page}
   const dialog = page.locator('#notifications');
   await dialog.getByText('Connect Telegram').click();
   await expect(dialog.getByRole('link')).toHaveAttribute('href', 'https://t.me/DemoBot?start=wl_fixture');
+  await dialog.getByText('Try again').waitFor();
+  const retryResponse = page.waitForResponse('**/api/telegram');
+  await dialog.getByText('Try again').click();
+  await retryResponse;
+  await expect(dialog.getByRole('link')).toBeVisible();
   linked = true; pending = false;
   await expect(dialog).toContainText('@demo');
   await dialog.getByRole('switch').click();

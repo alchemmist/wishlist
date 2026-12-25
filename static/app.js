@@ -1194,6 +1194,16 @@ async function updateSettings(action, version = '', polling = false) {
     }
   } catch {
     if (seq !== settingsRequest || !notifications.open) return;
+    if (polling) {
+      const previous = state.textContent;
+      const retry = button('Try again', () => {
+        retry.remove();
+        state.textContent = previous;
+        void updateSettings('status', version, true);
+      });
+      state.textContent = 'Could not check the connection. Your link may still be active.';
+      return;
+    }
     releasePairing(); state.textContent = 'Could not check the connection. Please try again.';
     button('Try again', () => updateSettings('status'));
   }
