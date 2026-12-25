@@ -9,7 +9,7 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: socrat-beta
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions: {actions: read, pull-requests: read, contents: read}
     outputs:
       pr: ${{ steps.source.outputs.pr }}
@@ -47,6 +47,10 @@ jobs:
           auth="$RUNNER_TEMP/registry.json"
           trap 'rm -f "$auth"' EXIT
           echo "$PASSWORD" | skopeo login --authfile "$auth" --username "$USERNAME" --password-stdin harbor.socrat.alchemmist.xyz
+          for delay in 10 30 60; do
+            if skopeo copy --dest-authfile "$auth" "docker-archive:$RUNNER_TEMP/incoming/beta.tar" "docker://harbor.socrat.alchemmist.xyz/wishlist-beta/wishlist-pr-$PR:$SHA"; then exit 0; fi
+            sleep "$delay"
+          done
           skopeo copy --dest-authfile "$auth" "docker-archive:$RUNNER_TEMP/incoming/beta.tar" "docker://harbor.socrat.alchemmist.xyz/wishlist-beta/wishlist-pr-$PR:$SHA"
 
   verify:
