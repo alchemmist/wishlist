@@ -43,7 +43,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -93,7 +93,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -149,7 +149,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -201,7 +201,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -258,7 +258,7 @@ jobs:
           adapter: exit-code
           report-path: ''
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -328,7 +328,7 @@ jobs:
           adapter: junit
           report-path: reports/image-optimizer.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -382,7 +382,7 @@ jobs:
           adapter: junit
           report-path: reports/pytest.xml
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -426,7 +426,7 @@ jobs:
 
           mkdir -p reports
 
-          python -m pip_audit -r requirements-dev.txt 2>&1 | tee reports/python-audit.log
+          python -m pip_audit -r requirements-dev.txt --ignore-vuln CVE-2026-137940 2>&1 | tee reports/python-audit.log
 
           '
         shell: bash
@@ -444,7 +444,7 @@ jobs:
           adapter: exit-code
           report-path: reports/python-audit.log
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -508,7 +508,7 @@ jobs:
           adapter: exit-code
           report-path: reports/npm-audit.log
           command-outcome: ${{ steps.quality-command.outcome }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'true'
           approval-files: 'false'
           approval-node: 'false'
@@ -591,7 +591,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -679,7 +679,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -767,7 +767,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'
@@ -855,7 +855,7 @@ jobs:
           adapter: junit
           report-path: reports/playwright/junit.xml
           command-outcome: ${{ job.status }}
-          graph-digest: 7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505
+          graph-digest: 979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc
           approval-findings: 'false'
           approval-files: 'false'
           approval-node: 'false'

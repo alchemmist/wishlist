@@ -165,3 +165,31 @@ def test_failed_archive_rolls_back_reservation_and_releases_writer():
             db.execute('DROP TRIGGER fail_archive')
             db.commit()
         assert owner.put(path + '/archived').is_success
+
+
+def test_telegram_account_is_session_bound(monkeypatch, tmp_path):
+    import hashlib
+    import hmac
+    import httpx
+    from app import main, pairing
+    seed()
+    key=tmp_path/'pairing'
+    key.write_bytes(b'p'*32)
+    monkeypatch.setattr(pairing,'KEY',key)
+    monkeypatch.setattr(main,'ISSUER','https://issuer.example/')
+    monkeypatch.setenv('WISHLIST_NOTIFICATIONS','1')
+    def post(url,content,headers,**kwargs):
+        assert headers['X-Wishlist-Signature']==hmac.digest(key.read_bytes(),content,'sha256').hex()
+        assert json.loads(content)['subject']==hashlib.sha256(b'https://issuer.example\0alice').hexdigest()
+        return httpx.Response(200,request=httpx.Request('POST',url),json=dict(version='a'*32,linked=False,enabled=False,pending=True,username=None,telegram_id=2,bot='DemoBot',proof=hmac.digest(key.read_bytes(),b'bot:'+content+b':DemoBot','sha256').hex()))
+    monkeypatch.setattr(pairing.httpx,'post',post)
+    options=dict(json={'action':'connect'},headers={'X-Wishlist-Settings':'1'})
+    with account('alice') as client, TestClient(app) as guest:
+        assert guest.post('/api/telegram',**options).status_code==401
+        assert client.post('/api/telegram',json=options['json']).status_code==403
+        response=client.post('/api/telegram',**options)
+        assert response.headers['cache-control']=='no-store'
+        assert 'telegram_id' not in response.json()
+        assert base64.b64decode(response.json()['qr']).startswith(b'\x89PNG')
+        options['json']['subject']='b'*64
+        assert client.post('/api/telegram',**options).status_code==422

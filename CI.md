@@ -29,6 +29,12 @@ run GitHub workflows, publish images or deploy the application.
 
 ## Checks and dependencies
 
+Temporary Python audit exception: [CVE-2026-137940](https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9)
+requires integer division or modulo via Pillow ImageMath. The storage pipeline
+uses PIL.Image, not ImageMath. No patched release is available for Pillow 13.0.0.
+Remove the exception when upgrading Pillow or before introducing ImageMath.
+
+
 All twelve nodes are blocking. Every job checks out without persisted
 credentials, has read-only permissions and receives no deployment secrets.
 Python is 3.13, Node is 24. Browser jobs install only their required engine.
@@ -136,7 +142,7 @@ local migration. Do not put an administrative token into PR job environments.
 ```sh
 .venv/bin/qg validate
 .venv/bin/python -m pytest -q --junitxml=reports/pytest.xml -o junit_family=xunit1
-.venv/bin/python -m pip_audit -r requirements-dev.txt
+.venv/bin/python -m pip_audit -r requirements-dev.txt --ignore-vuln CVE-2026-137940
 npm ci
 npm audit --audit-level=low
 npx playwright install chromium firefox webkit
