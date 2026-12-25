@@ -1147,8 +1147,12 @@ notifications.querySelector('header button').onclick = () => notifications.close
 notifications.onclose = () => {
   settingsRequest++; releasePairing(); $('.account-avatar')?.focus();
 };
-function openNotifications() {
+function dismissTelegramTip() {
+  if (telegramTip.hidden) return;
   telegramTip.hidden = true;
+  try { localStorage.setItem(telegramTip.dataset.key, 'seen'); } catch { /* Storage is optional. */ }
+}
+function openNotifications() {
   notifications.showModal();
   void updateSettings('status');
 }
@@ -1163,6 +1167,7 @@ async function updateSettings(action, version = '', polling = false) {
   try {
     const data = await telegramSettings(action, version);
     if (seq !== settingsRequest || !notifications.open) return;
+    dismissTelegramTip();
     const apply = op => updateSettings(op, data.version);
     if (data.pending && (data.url || (polling && version === data.version))) {
       if (data.url) {
@@ -1215,10 +1220,10 @@ async function suggestTelegram() {
     const key = 'wishlist:telegram-tip:' + user.username;
     if (localStorage.getItem(key)) return;
     const status = await telegramSettings('status');
-    localStorage.setItem(key, 'seen');
-    if (status.linked || status.pending || notifications.open) return;
+    if (status.linked || status.pending || notifications.open || localStorage.getItem(key)) return;
+    telegramTip.dataset.key = key;
     telegramTip.hidden = false;
     telegramTip.querySelector('button').onclick = openNotifications;
-    telegramTip.querySelector('button:last-child').onclick = () => { telegramTip.hidden = true; };
+    telegramTip.querySelector('button:last-child').onclick = dismissTelegramTip;
   } catch { /* Optional suggestion must not affect saving. */ }
 }

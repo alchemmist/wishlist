@@ -1604,8 +1604,15 @@ test('Telegram pairing from a saved list and profile preferences', async ({page}
   });
   await page.goto('/' + friend);
   await page.getByRole('button', {name:'Save wishlist', exact:true}).click();
-  await page.locator('#telegram-tip button').first().click();
+  const tip = page.locator('#telegram-tip button').first();
+  await tip.waitFor();
+  await page.route('**/api/telegram', route => route.fulfill({status:503}), {times:1});
+  await tip.click();
   const dialog = page.locator('#notifications');
+  await expect(dialog.getByRole('button', {name:'Try again'})).toBeVisible();
+  await dialog.getByLabel('Close notifications').click();
+  await tip.click();
+  await expect(tip).toBeHidden();
   await dialog.getByText('Connect Telegram').click();
   await expect(dialog.getByRole('link')).toHaveAttribute('href', 'https://t.me/DemoBot?start=wl_fixture');
   await dialog.getByText('Try again').waitFor();
