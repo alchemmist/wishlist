@@ -133,6 +133,7 @@ nodes:
     policy:
       approvals:
         findings: false
+  # Temporary ImageMath exception; remove on Pillow upgrade (see CI.md).
   python-audit:
     title: Python application and CI dependency audit
     profile: python
@@ -141,7 +142,7 @@ nodes:
     run: |
       set -euo pipefail
       mkdir -p reports
-      python -m pip_audit -r requirements-dev.txt 2>&1 | tee reports/python-audit.log
+      python -m pip_audit -r requirements-dev.txt --ignore-vuln CVE-2026-137940 2>&1 | tee reports/python-audit.log
     results:
       exit-code: reports/python-audit.log
   npm-audit:

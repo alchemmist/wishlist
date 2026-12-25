@@ -6,7 +6,7 @@
     ]
   },
   "defaultBranch": "main",
-  "graphDigest": "7c627b52e62d01247056f247039bc3ea9536b87f7f7b18f3c1ed17f237a5d505",
+  "graphDigest": "979c06203b7a37b882fce1aef640972cf357bbc4aa18c0512453b3a13d121dcc",
   "graphVersion": 0,
   "labels": {
     "enabled": false
@@ -228,7 +228,7 @@
         "path": "reports/python-audit.log"
       },
       "step": {
-        "run": "set -euo pipefail\nmkdir -p reports\npython -m pip_audit -r requirements-dev.txt 2>&1 | tee reports/python-audit.log\n",
+        "run": "set -euo pipefail\nmkdir -p reports\npython -m pip_audit -r requirements-dev.txt --ignore-vuln CVE-2026-137940 2>&1 | tee reports/python-audit.log\n",
         "shell": "bash"
       },
       "timeoutMinutes": 10,
