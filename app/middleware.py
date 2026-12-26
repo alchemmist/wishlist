@@ -5,6 +5,9 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 
+MCP_JSON_LIMIT = 4 * 1024 * 1024
+
+
 class RequestBodyLimitMiddleware:
     def __init__(self, app):
         self.app = app
@@ -21,6 +24,9 @@ class RequestBodyLimitMiddleware:
             return await JSONResponse({'detail': 'Sign in first'}, status_code=401)(scope, receive, send)
         unlimited = photo_order or (photo_upload and headers.get('content-type', '').lower().startswith('multipart/form-data'))
         limit = None if unlimited else 262_144
+        # Inline base64 uses multiple in-memory copies, unlike multipart uploads.
+        if path == '/api/mcp' and scope.get('method') == 'POST':
+            limit = MCP_JSON_LIMIT
         try:
             declared = int(headers.get('content-length', '0'))
         except ValueError:

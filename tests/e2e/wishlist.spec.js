@@ -1631,3 +1631,24 @@ test('Telegram pairing from a saved list and profile preferences', async ({page}
   await dialog.getByText('Disconnect Telegram').click();
   await expect(dialog).toContainText('Not connected');
 });
+
+test('MCP token is shown once and can be revoked from the account menu', async ({page}) => {
+  await signIn(page);
+  await page.reload();
+  const open = async () => {
+    await page.locator('.account-avatar').click();
+    await page.getByRole('button', {name: 'MCP access'}).click();
+  };
+  await open();
+  await page.getByLabel('Token name').fill('Desktop client');
+  await page.getByRole('button', {name: 'Create token'}).click();
+  const token = page.getByLabel('New token');
+  await expect(token).toHaveValue(/^wlp_/);
+  await page.locator('#mcp-close').click();
+  await expect(token).toHaveValue('');
+  await open();
+  await expect(page.locator('#mcp-list')).toContainText('Desktop client');
+  await expect(token).toBeHidden();
+  await page.getByRole('button', {name: 'Revoke'}).click();
+  await expect(page.locator('#mcp-status')).toHaveText('No tokens yet.');
+});

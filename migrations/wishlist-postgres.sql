@@ -22,3 +22,11 @@ CREATE TABLE IF NOT EXISTS wishlist_outbox (
 CREATE INDEX IF NOT EXISTS wishlist_due ON wishlist_outbox(due);
 CREATE INDEX IF NOT EXISTS wishlist_follow ON wishlist_outbox(follower,owner);
 CREATE INDEX IF NOT EXISTS wishlist_item ON wishlist_outbox(item);
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    id TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    digest TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    expires BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mcp_tokens_user ON mcp_tokens(user_id);

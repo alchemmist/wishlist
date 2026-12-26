@@ -8,7 +8,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-TABLES = ('users', 'guests', 'items', 'item_images', 'links', 'reservations', 'saved_wishlists', 'wishlist_outbox')
+TABLES = ('users', 'guests', 'items', 'item_images', 'links', 'reservations', 'saved_wishlists', 'wishlist_outbox', 'mcp_tokens')
 KEYS = {'users': 'username', 'guests': 'name'}
 
 
@@ -23,7 +23,7 @@ def transfer(path, url):
         assert src.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
         assert not src.execute('PRAGMA foreign_key_check').fetchall()
         tables = {t for t, in src.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-        assert set(TABLES) - {'saved_wishlists', 'wishlist_outbox'} <= tables <= set(TABLES)
+        assert set(TABLES) - {'saved_wishlists', 'wishlist_outbox', 'mcp_tokens'} <= tables <= set(TABLES)
         dst.execute(Path(__file__).with_name('wishlist-postgres.sql').read_text())
         for t in TABLES:
             if t not in tables:

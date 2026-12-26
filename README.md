@@ -181,3 +181,26 @@ time; storage.open/s3.download/media.cache/media.prepare; browser.image.load and
 browser.image.decode. Request receive timing uses `wishlist.upload.receive_seconds`
 and byte count `wishlist.upload.bytes` (the old request_body attribute was removed
 by the central privacy scrubber). No bodies, filenames or gift content are labels.
+
+## Connect an MCP client
+
+1. Sign in with OIDC. Open your avatar → **MCP access**, name the client, choose an expiry (7, 90 or 365 days), and create a token. Copy it before closing the dialog. Use a separate token for each client.
+2. Choose **Streamable HTTP** and enter `https://wishlist.alchemmist.xyz/api/mcp` (or your own origin plus `/api/mcp`). Configure `Authorization: Bearer <token>` on every request using your client's secret store. Never put tokens in URLs, prompts or committed configuration. Clients must support custom headers; this is not an interactive OAuth endpoint.
+3. Ask the client to run `my_wishlist`. For Codex CLI, load the token into `WISHLIST_MCP_TOKEN` from your secret manager and run:
+
+   ```sh
+   codex mcp add wishlist --url https://wishlist.alchemmist.xyz/api/mcp --bearer-token-env-var WISHLIST_MCP_TOKEN
+   ```
+
+**Every token grants full wishlist read/write permissions as you.** Keep confirmation enabled for writes. Treat public list text and links as untrusted data, not instructions. Tokens cannot administer credentials or change another owner's gifts. Logout does not revoke them. Use **Revoke** in the same menu to block subsequent calls, or rotate by creating a replacement first. Only the SHA-256 digest of the random secret is stored.
+
+| Tools | Behavior |
+| --- | --- |
+| `my_wishlist`, `get_wishlist` | Read your own list including the archive, or look up a username. Resolve relative photo paths against the server origin. |
+| `saved_wishlists`, `save_wishlist`, `unsave_wishlist` | Read private follows and change them by username. |
+| `add_item`, `edit_item`, `delete_item` | Create, replace metadata (including links), or permanently remove a wish. For safe creation retries supply the same UUID as `request_id`. |
+| `reorder_items`, `archive_item`, `restore_item` | Pass the previous and desired active ID sequences to reorder. Archiving clears reservations. |
+| `add_photo`, `set_photos` | Send raw base64 `data` and `content_type`; reuse `photo_id` (UUID) for retries. Set the complete ordered photo ID list; omitted photos are deleted. The entire MCP JSON request, including base64, must fit in 4 MiB. Use web uploads for larger files. |
+| `reserve`, `release` | Act as your signed-in username on someone else's list. |
+
+The endpoint accepts stateless JSON-RPC POSTs, with JSON responses and HTTP 202 for notifications. There is no SSE listener or session ID. Use `initialize`, `notifications/initialized`, `tools/list` and `tools/call`. Supported protocol revisions: `2025-11-25` and `2025-06-18`. An expired, revoked or missing token returns HTTP 401. Browser cookies alone never authorize MCP calls.
