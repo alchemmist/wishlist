@@ -94,3 +94,17 @@ def test_wishlist_workflow_and_permissions():
     photo = call(a, 'add_photo', item_id=item, content_type='image/png', data=base64.b64encode(stream.getvalue()).decode())
     assert photo['id'] and not call(a, 'set_photos', item_id=item, ids=[])['photos']
     assert call(a, 'delete_item', item_id=item)['deleted'] == item
+
+
+def test_mcp_envelope_and_protocol_limits():
+    from app.middleware import MCP_JSON_LIMIT
+
+    _, headers = issue(account('Alice'))
+    version = rpc(headers, 'initialize', protocolVersion='2025-03-26')['result']['protocolVersion']
+    assert version == '2025-11-25'
+    client = TestClient(app, headers={**headers, 'Content-Type': 'application/json'})
+    assert client.post(URL, headers={'MCP-Protocol-Version': '2025-03-26'}, json={}).status_code == 400
+    ping = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'.ljust(MCP_JSON_LIMIT)
+    assert client.post(URL, content=ping).json()['result'] == {}
+    assert client.post(URL, content=ping + b' ').status_code == 413
+    assert client.post(URL, content=iter([ping, b' '])).status_code == 413

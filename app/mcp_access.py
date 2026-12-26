@@ -39,7 +39,7 @@ def authenticate(request, db):
     raise HTTPException(401, 'Valid MCP token required', headers={'WWW-Authenticate': 'Bearer'})
 
 
-VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')
+VERSIONS = ('2025-11-25', '2025-06-18')
 
 
 def error(code, message, identifier=None):

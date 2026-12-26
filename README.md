@@ -200,7 +200,7 @@ by the central privacy scrubber). No bodies, filenames or gift content are label
 | `saved_wishlists`, `save_wishlist`, `unsave_wishlist` | Read private follows and change them by username. |
 | `add_item`, `edit_item`, `delete_item` | Create, replace metadata (including links), or permanently remove a wish. For safe creation retries supply the same UUID as `request_id`. |
 | `reorder_items`, `archive_item`, `restore_item` | Pass the previous and desired active ID sequences to reorder. Archiving clears reservations. |
-| `add_photo`, `set_photos` | Send raw base64 `data` and `content_type`; reuse `photo_id` (UUID) for retries. Set the complete ordered photo ID list; omitted photos are deleted. Inline JSON buffers the photo in memory; prefer web uploads for large files. |
+| `add_photo`, `set_photos` | Send raw base64 `data` and `content_type`; reuse `photo_id` (UUID) for retries. Set the complete ordered photo ID list; omitted photos are deleted. The entire MCP JSON request, including base64, must fit in 4 MiB. Use web uploads for larger files. |
 | `reserve`, `release` | Act as your signed-in username on someone else's list. |
 
-The endpoint accepts stateless JSON-RPC POSTs, with JSON responses and HTTP 202 for notifications. There is no SSE listener or session ID. Use `initialize`, `notifications/initialized`, `tools/list` and `tools/call`. Supported protocol revisions: `2025-11-25`, `2025-06-18`, `2025-03-26`. An expired, revoked or missing token returns HTTP 401. Browser cookies alone never authorize MCP calls.
+The endpoint accepts stateless JSON-RPC POSTs, with JSON responses and HTTP 202 for notifications. There is no SSE listener or session ID. Use `initialize`, `notifications/initialized`, `tools/list` and `tools/call`. Supported protocol revisions: `2025-11-25` and `2025-06-18`. An expired, revoked or missing token returns HTTP 401. Browser cookies alone never authorize MCP calls.
