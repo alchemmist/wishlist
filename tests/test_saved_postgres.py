@@ -27,6 +27,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         source = connect(path)
         source.execute("INSERT INTO users(id, sub, username) VALUES (1, 'a', 'Alice'), (2, 'b', 'Bob')")
         if legacy:
+            source.execute('DROP TABLE mcp_tokens')
             source.execute('DROP TABLE wishlist_outbox')
             source.execute('ALTER TABLE items DROP COLUMN archived_at')
             source.execute('DROP TABLE saved_wishlists')
@@ -41,6 +42,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         transfer(path, scoped_url)
         if legacy:
             with psycopg.connect(scoped_url) as raw:
+                raw.execute('DROP TABLE mcp_tokens')
                 raw.execute('DROP TABLE wishlist_outbox')
                 raw.execute('DROP TABLE saved_wishlists')
                 raw.execute('ALTER TABLE items DROP COLUMN archived_at')
@@ -70,6 +72,9 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         app.dependency_overrides[get_db] = pg_connection
         try:
             with account('a') as alice:
+                from test_mcp import issue, call
+                _, headers = issue(alice)
+                assert call(headers, 'my_wishlist')['owner']['username'] == 'Alice'
                 for _ in range(2):
                     assert alice.put('/api/saved-wishlists/bob').status_code == 200
                 assert alice.get('/api/saved-wishlists').json() == {'wishlists': [{'username': 'Bob', 'name': ''}]}

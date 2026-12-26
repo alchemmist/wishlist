@@ -1,3 +1,7 @@
+import base64
+import io
+from starlette.datastructures import Headers
+from app import mcp_access
 from datetime import datetime, timezone
 import html
 import hashlib
@@ -840,3 +844,102 @@ def browser_traces(body: BrowserBatch):
     return Response(status_code=204)
 
 app.add_middleware(RequestTelemetry)
+
+
+def settings_user(request: Request, db=Depends(get_db)):
+    user = require_user(request, db)
+    if request.headers.get('x-wishlist-settings') != '1':
+        raise HTTPException(403, 'Use account settings')
+    return user
+
+
+@app.get('/api/mcp/tokens')
+def list_tokens(user=Depends(settings_user), db=Depends(get_db)):
+    rows = db.execute('SELECT id,label,expires FROM mcp_tokens WHERE user_id=? ORDER BY expires DESC', (user['id'],))
+    return {'tokens': [dict(row) for row in rows]}
+
+
+@app.post('/api/mcp/tokens', status_code=201)
+def create_token(spec: mcp_access.TokenSpec, user=Depends(settings_user), db=Depends(get_db)):
+    return mcp_access.issue(spec, user, db)
+
+
+@app.delete('/api/mcp/tokens/{token_id}', status_code=204)
+def revoke_token(token_id: str, user=Depends(settings_user), db=Depends(get_db)):
+    db.execute('DELETE FROM mcp_tokens WHERE user_id=? AND id=?', (user['id'], token_id))
+
+
+class Empty(BaseModel):
+    pass
+
+
+class Target(BaseModel):
+    username: str = Field(min_length=1, max_length=128)
+
+
+class Wish(BaseModel):
+    item_id: int = Field(gt=0, le=2**63 - 1)
+
+
+class ReplaceWish(ItemIn, Wish):
+    pass
+
+
+class Gallery(PhotoOrder, Wish):
+    pass
+
+
+class Photo(Wish):
+    photo_id: UUID = Field(default_factory=uuid4)
+    content_type: Literal['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+    data: str
+
+
+def upload_inline(args, request, db, username):
+    try:
+        raw = base64.b64decode(args.data, validate=True)
+    except ValueError:
+        raise HTTPException(400, 'Expected base64 image data')
+    with io.BytesIO(raw) as stream:
+        file = UploadFile(stream, size=len(raw), headers=Headers({'content-type': args.content_type}))
+        return add_photo(args.item_id, args.photo_id, request, file, db)
+
+
+def remove_wish(args, request, db, username):
+    delete_item(args.item_id, request, db)
+    return {'deleted': args.item_id}
+
+
+def archive_action(method):
+    def run(args, request, db, username):
+        request.scope['method'] = method
+        return set_archived(args.item_id, request, db)
+    return run
+
+
+MCP_TOOLS = {
+    'my_wishlist': ('Read your wishes, archive, gallery URLs and reservation status.', Empty,
+                    lambda a, r, db, u: wishlist(u, r, db)),
+    'get_wishlist': ('Read a wishlist by username.', Target, lambda a, r, db, u: wishlist(a.username, r, db)),
+    'saved_wishlists': ('List your saved wishlists.', Empty, lambda a, r, db, u: saved_wishlists(r, db)),
+    'save_wishlist': ('Follow a wishlist.', Target, lambda a, r, db, u: save_wishlist(a.username, r, db)),
+    'unsave_wishlist': ('Unfollow a wishlist.', Target, lambda a, r, db, u: unsave_wishlist(a.username, r, db)),
+    'add_item': ('Create a wish. Reuse request_id only for retries.', ItemIn, lambda a, r, db, u: add_item(u, a, r, db)),
+    'edit_item': ('Replace title, price, description and links. Omitted optional fields are cleared.', ReplaceWish,
+                  lambda a, r, db, u: edit_item(a.item_id, a, r, db)),
+    'delete_item': ('Permanently delete a wish and its photos.', Wish, remove_wish),
+    'archive_item': ('Mark fulfilled and cancel any reservation.', Wish, archive_action('PUT')),
+    'restore_item': ('Restore a fulfilled wish.', Wish, archive_action('DELETE')),
+    'reorder_items': ('Supply previous and desired IDs of all active wishes in order.', GiftOrder,
+                      lambda a, r, db, u: reorder_gifts(u, a, r, db)),
+    'add_photo': ('Append an image as raw base64 without a data URL prefix. Reuse photo_id for retries.', Photo, upload_inline),
+    'set_photos': ('Set ordered photo IDs. First is cover. Omitted photos are deleted.', Gallery,
+                   lambda a, r, db, u: save_photos(a.item_id, a, r, db)),
+    'reserve': ('Reserve another wishlist item as yourself.', Wish, lambda a, r, db, u: reserve(a.item_id, r, db=db)),
+    'release': ('Release your reservation.', Wish, lambda a, r, db, u: release(a.item_id, r, db=db)),
+}
+
+
+@app.post('/api/mcp')
+async def mcp(request: Request):
+    return await mcp_access.transport(request, get_db, MCP_TOOLS)

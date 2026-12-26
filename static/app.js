@@ -477,6 +477,12 @@ function setAccount(user) {
     };
     options.append(settings);
   }
+  const access = el('button', 'MCP access');
+  access.onclick = () => {
+    closeSavedLists(); options.hidden = true; avatar.setAttribute('aria-expanded', 'false');
+    openMcpSettings();
+  };
+  options.append(access);
   options.append(logout); menu.append(avatar, options); $('#account-slot').replaceChildren(menu);
 }
 function showNotice(message, {duration = 0, source = ''} = {}) {
@@ -1226,4 +1232,57 @@ async function suggestTelegram() {
     telegramTip.querySelector('button').onclick = openNotifications;
     telegramTip.querySelector('button:last-child').onclick = dismissTelegramTip;
   } catch { /* Optional suggestion must not affect saving. */ }
+}
+
+function openMcpSettings() {
+  const dialog = $('#mcp-settings'), form = $('#mcp-create'), list = $('#mcp-list');
+  const status = $('#mcp-status'), secret = $('#mcp-secret'), field = secret.querySelector('input');
+  const controller = new AbortController();
+  const {signal} = controller;
+  const url = '/api/mcp/tokens';
+  $('#mcp-url').textContent = location.origin + '/api/mcp';
+  $('#mcp-close').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    controller.abort(); field.value = ''; secret.hidden = true;
+    list.replaceChildren(); form.reset(); status.textContent = '';
+  };
+  async function send(method, path, body) {
+    const response = await fetch(path, {method, signal, headers: {
+      'X-Wishlist-Settings': '1', 'Content-Type': 'application/json'
+    }, body: JSON.stringify(body)});
+    if (!response.ok) throw new Error();
+    return response.status === 204 ? null : response.json();
+  }
+  async function update(method, path, body) {
+    const submit = form.querySelector('button');
+    submit.disabled = true; list.inert = true; status.textContent = 'Updating…';
+    try {
+      if (method) {
+        const created = await send(method, path, body);
+        if (signal.aborted) return;
+        secret.hidden = !created; field.value = created?.token || '';
+        if (created) { field.focus(); field.select(); form.reset(); }
+      }
+      const {tokens} = await send('GET', url);
+      if (signal.aborted) return;
+      status.textContent = tokens.length ? 'Personal tokens' : 'No tokens yet.';
+      list.replaceChildren();
+      for (const token of tokens) {
+        const row = el('div'), label = el('span', token.label), revoke = el('button', 'Revoke');
+        const date = new Date(token.expires * 1000);
+        label.append(el('small', `${date <= new Date() ? 'Expired' : 'Expires'} ${date.toLocaleDateString()}`));
+        revoke.onclick = () => update('DELETE', `${url}/${token.id}`);
+        row.append(label, revoke); list.append(row);
+      }
+    } catch {
+      if (!signal.aborted) status.textContent = 'Could not refresh tokens. Reopen to check before retrying.';
+    } finally {
+      if (!signal.aborted) { submit.disabled = false; list.inert = false; }
+    }
+  }
+  form.onsubmit = event => {
+    event.preventDefault();
+    void update('POST', url, {label: form.querySelector('input').value, days: Number(form.querySelector('select').value)});
+  };
+  dialog.showModal(); void update();
 }

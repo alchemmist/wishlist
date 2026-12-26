@@ -5,8 +5,8 @@
 <meta name="traceparent" content="__DOCUMENT_TRACEPARENT__">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wishlist</title>
-<link rel="stylesheet" href="/static/style.css?v=telegram1">
-<script src="/static/app.js?v=telegram1" type="module"></script>
+<link rel="stylesheet" href="/static/style.css?v=mcp1">
+<script src="/static/app.js?v=mcp1" type="module"></script>
 </head>
 <body>
 <main>
@@ -82,6 +82,18 @@
 </section>
 <dialog id="saved-sheet" aria-labelledby="saved-sheet-title">
   <header><strong id="saved-sheet-title">Saved wishlists</strong><button id="close-saved-sheet" type="button" aria-label="Close saved wishlists" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></header>
+</dialog>
+<dialog id="mcp-settings" aria-labelledby="mcp-heading">
+ <header><strong id="mcp-heading">MCP access</strong><button type="button" id="mcp-close">Close</button></header>
+ <p>Tokens give full read and write access to your wishlist, saved lists and reservations. Only share them with trusted clients.</p>
+ <p>Streamable HTTP · Bearer token<br><code id="mcp-url"></code></p>
+ <form id="mcp-create">
+  <input aria-label="Token name" placeholder="Token name" required maxlength="64" pattern=".*\S.*">
+  <select aria-label="Expires after"><option value="7">7 days</option><option value="90" selected>90 days</option><option value="365">365 days</option></select>
+  <button>Create token</button>
+ </form>
+ <div id="mcp-secret" hidden><p>Copy now. You won’t see this token again.</p><input readonly aria-label="New token" autocomplete="off"></div>
+ <p role="status" id="mcp-status"></p><div id="mcp-list"></div>
 </dialog>
 <dialog id="notifications" aria-labelledby="notification-title">
  <header><strong id="notification-title">Notifications</strong><button type="button" aria-label="Close notifications" autofocus>×</button></header>

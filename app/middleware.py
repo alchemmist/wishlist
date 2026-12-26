@@ -19,7 +19,8 @@ class RequestBodyLimitMiddleware:
         photo_order = scope.get('method') == 'PATCH' and re.fullmatch(r'/api/items/\d+/images', path)
         if (photo_upload or photo_order) and not scope.get('session', {}).get('sub'):
             return await JSONResponse({'detail': 'Sign in first'}, status_code=401)(scope, receive, send)
-        unlimited = photo_order or (photo_upload and headers.get('content-type', '').lower().startswith('multipart/form-data'))
+        # MCP authenticates before reading the body, including base64 photos.
+        unlimited = (path == '/api/mcp' and scope.get('method') == 'POST') or photo_order or (photo_upload and headers.get('content-type', '').lower().startswith('multipart/form-data'))
         limit = None if unlimited else 262_144
         try:
             declared = int(headers.get('content-length', '0'))

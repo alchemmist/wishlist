@@ -351,3 +351,15 @@ body:has(#saved-sheet[open]){overflow:hidden}
 #telegram-tip{position:fixed;z-index:90;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto;gap:6px}
 #telegram-tip strong,#telegram-tip p{grid-column:1/-1}
 @media(max-width:600px){#telegram-actions img{display:none}#notifications{margin:auto auto 12px}}
+
+#mcp-settings{width:min(440px,94vw);padding:20px;border:1px solid #ddd;border-radius:12px;font:14px/1.5 system-ui;overflow-wrap:anywhere}
+#mcp-settings::backdrop{background:#0005}
+#mcp-settings header,#mcp-settings form,#mcp-list>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#mcp-settings header{font-size:18px}
+#mcp-settings form{flex-wrap:wrap}
+#mcp-settings :is(input,button,select){border:1px solid #ccc;border-radius:6px;padding:8px;background:white;color:#222;font:inherit}
+#mcp-settings input{flex:1;min-width:0;width:100%}
+#mcp-create button{background:#222;color:white}
+#mcp-list>div{border-top:1px solid #eee;padding:10px 0}
+#mcp-list small{display:block;color:#666}
+#mcp-list button{color:#a22}

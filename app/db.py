@@ -6,7 +6,15 @@ from pathlib import Path
 from app.telemetry import TracedConnection, measured
 
 
-SAVED_WISHLISTS_SCHEMA = """
+ADDITIVE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    id TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    digest TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    expires BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mcp_tokens_user ON mcp_tokens(user_id);
 CREATE TABLE IF NOT EXISTS saved_wishlists (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     owner_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -42,7 +50,7 @@ def connect(path: Path, initialize: bool = True) -> sqlite3.Connection:
             try:
                 db.execute('BEGIN IMMEDIATE')
                 db.execute("ALTER TABLE items ADD COLUMN IF NOT EXISTS archived_at TEXT")
-                for statement in SAVED_WISHLISTS_SCHEMA.split(';'):
+                for statement in ADDITIVE_SCHEMA.split(';'):
                     if statement.strip():
                         db.execute(statement)
                 db.commit()
@@ -100,7 +108,7 @@ def connect(path: Path, initialize: bool = True) -> sqlite3.Connection:
         );
         """
     )
-    db.executescript(SAVED_WISHLISTS_SCHEMA)
+    db.executescript(ADDITIVE_SCHEMA)
     # Keep SQLite's built-in NOCASE unchanged: changing an existing collation
     # without rebuilding its indexes silently corrupts lookups on old databases.
     with db:
