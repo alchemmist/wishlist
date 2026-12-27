@@ -2,10 +2,10 @@
 
 ## Source of truth
 
-The quality pipeline is declared in [`qg.yaml`](qg.yaml). Quality Graph 0.2.13
+The quality pipeline is declared in [`qg.yaml`](qg.yaml). Quality Graph 0.2.26
 accepts **only this filename**, not `qg.yml`. The CLI and GitHub provider are
 pinned together in `requirements-quality.txt`; execution and trusted publisher
-Actions are pinned to the immutable 0.2.13 release commit.
+Actions are pinned to the immutable 0.2.26 release commit.
 
 Generate and commit the complete output set after changing the declaration:
 
@@ -20,6 +20,7 @@ Do not hand-edit:
 
 - `.github/workflows/quality-graph.yml` — pull requests to `main` and manual checks;
 - `.github/workflows/quality-graph-push.yml` — pushes to `main`;
+- `.github/workflows/quality-graph-push-check.yml` — reports push status from trusted run metadata, not a deployment trigger;
 - `.github/workflows/quality-graph-publish.yml` — trusted PR reporting;
 - `.quality-graph/manifest.json` — expanded graph and provenance digest;
 - the managed generated-file block in `.prettierignore`.
