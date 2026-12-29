@@ -36,20 +36,22 @@ uses PIL.Image, not ImageMath. No patched release is available for Pillow 13.0.0
 Remove the exception when upgrading Pillow or before introducing ImageMath.
 
 
-All twelve nodes are blocking. Every job checks out without persisted
+All declared nodes are blocking. Every job checks out without persisted
 credentials, has read-only permissions and receives no deployment secrets.
 Python is 3.13, Node is 24. Browser jobs install only their required engine.
 
 | Node | Command / purpose | Requires |
 | --- | --- | --- |
 | `graph` | `qg validate`: schema, DAG and generated-file freshness | — |
+| `docs-language` | English publication guard for tracked content | `graph` |
+| `image-optimizer` | Sharp contracts and dependency audit | JS syntax |
 | `workflow-syntax` | actionlint 1.7.11: all workflows, expressions and step syntax | `graph` |
 | `python-syntax` | `python -m compileall -q app tests` | `graph` |
 | `javascript-syntax` | Node syntax checks for frontend, vendor scripts, E2E and Playwright config | `graph` |
-| `unit` | Entire pytest suite: API, concurrency, migrations, storage, CI regression checks; JUnit | Python/workflow syntax |
+| `unit` | Entire pytest suite: API, concurrency, migrations, storage, CI and [wiki](llm-wiki/maintenance.md) regression checks; JUnit | Python/workflow syntax |
 | `python-audit` | `pip-audit -r requirements-dev.txt`: application, test and Quality Graph dependencies | `graph` |
 | `npm-audit` | `npm ci` and `npm audit --audit-level=low` | `graph` |
-| `e2e-desktop-chromium` | 40 scenarios in desktop Chromium | `unit`, JS syntax |
+| `e2e-desktop-chromium` | Browser scenarios in desktop Chromium | `unit`, JS syntax |
 | `e2e-desktop-firefox` | Same scenarios in desktop Firefox | `unit`, JS syntax |
 | `e2e-mobile-chromium` | Same scenarios with Pixel 7 emulation | `unit`, JS syntax |
 | `e2e-mobile-webkit` | Same scenarios with iPhone 13 / WebKit emulation | `unit`, JS syntax |

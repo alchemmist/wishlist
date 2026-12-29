@@ -1,45 +1,28 @@
-# Image pipeline и media performance
+# Gallery and media pipeline
 
-## Новый upload
+## Gallery contract
 
-Browser original -> authenticated Wishlist upload -> structural validation ->
-private Sharp `/master` -> full-resolution lossless WebP -> `/preview` ->
-display WebP q90/alphaQuality100 fit inside480×960 -> persist master+preview -> DB.
-Новый unoptimized original не сохраняется в S3. Lossless относится к master,
-не к уменьшенному display derivative. Исходная дополнительная quality loss при
-zoom недопустима. ICC сохраняется, EXIF orientation применяется, остальные metadata
-убираются; alpha/animation (frame delay/loop) проверены native tests.
-JPEG и уже lossy WebP могут стать БОЛЬШЕ после lossless re-encode. Нельзя обещать,
-что любой full master уменьшится, или что server codec ускоряет browser uplink.
+[Handlers](../app/main.py) · [Save and retries](frontend.md#save-and-retries) · [Regression tests](../tests/test_regressions.py)
 
-`IMAGE_OPTIMIZER_URL` включает client. Sharp0.35.5/core Node HTTP adapter в
-`services/image-optimizer`, отдельный private workload из ТОГО ЖЕ image:
-`node /opt/image-optimizer/server.cjs`, ClusterIP8081. Binary POST `/master`,
-`/preview`; remote URL fetch нет. Это не public weserv/img-proxy; существующий
-nginx->weserv workload в Homelab не переиспользовался.
+- PUT `/api/items/{id}/images/{uuid}` appends. An existing photo UUID on this gift returns its existing URLs, not a byte replacement. Another gift → 409. Storage occurs before the final writer lock; recheck ownership and duplicate IDs under lock, clean up a losing upload. First insert sets the legacy `items.image_key` cover.
+- PATCH `/api/items/{id}/images` is a **retained set in order**. Duplicate or foreign IDs → 422; omitted photos are deleted, empty clears the cover. No `previous` guard like gift reorder. Commit precedes removed-object cleanup. Legacy POST `/image` under the item replaces the gallery with one photo; DELETE `/image` clears all.
+- [Store](../app/storage.py) uses local files unless the S3 group is configured. A partial endpoint/access/secret group fails startup. Provision the bucket separately. `S3_PUBLIC_BASE` overrides full URLs, not optimized preview routes. Without `IMAGE_OPTIMIZER_URL` validated input is stored as-is and preview URL equals full URL. Local tests in this mode do not prove the optimized path.
 
-Optimizer client streams input/output, validates returned WebP; processing span
-заканчивается до downstream preview/S3 работы. HTTP timeout180s/connect5s,
-no app client connection cap; фактический native CPU scheduling всё равно конечен.
+## Optimized upload
 
-## S3 и cache
+[Client and cache](../app/images.py) · [Sharp server](../services/image-optimizer/server.cjs) · [Native contracts](../services/image-optimizer/test.cjs)
 
-Master key — DB image_key, preview sibling `_previews/v2/{key}.webp`.
-API preview URL `?preview=1&v=2`, ETag variant preview-v2. Версия нужна, чтобы
-старые immutable lossless previews не закрепляли лишние bytes в browser cache.
-Delete чистит master и текущую/старую preview version best-effort.
+`Store.put_file` validates JPEG, PNG, GIF or WebP containers without decoding an unbounded pixel array in Python. The private Node adapter accepts binary POSTs, never remote URLs. It uses a temporary directory per conversion and cleans it in `finally`. GET `/health` confirms HTTP availability, not image fidelity. Use the native tests for orientation, alpha and animation.
 
-S3 streaming/file bodies, multipart5MiB, connection pool64. Не буферизовать все
-большие файлы × fan-out в RAM. Все StreamingBody закрывать и на ошибках.
-`MediaCache`: atomic writes, coalescing/striped locks, target~1GiB pruning,
-immutable headers, stable ETags/304, Content-Length, byte ranges.
-Media preparation/download отделены от HTTP response/client backpressure.
+1. `/master` applies orientation, preserves ICC, strips other metadata and writes full-resolution lossless WebP. This may **increase** JPEG or lossy WebP size and cannot reduce browser uplink time.
+2. `/preview` takes that master, fits inside 480×960 without enlargement and writes display-only WebP quality 90, alpha quality 100. The client streams and verifies output (180s HTTP timeout, 5s connect). Processing spans end before downstream persistence. No silent fall back to storing unoptimized input on conversion failure.
+3. Persist master then preview; failed preview persistence triggers master cleanup. Cache writes are best effort. S3 uses path-style access, a 64-connection pool and managed transfer from 8 MiB with 5 MiB chunks. That threshold is not an upload limit. Close streaming response bodies even on errors.
 
-Старые originals не мигрировать/переписывать. Lookup сначала ищет durable preview;
-при missing legacy preview генерирует его в disposable cache. Обычный read fallback
-не пишет автоматически каждую legacy производную в S3. Одноразовый additive
-backfill53v2 previews выполнен отдельно и записан в Homelab evidence. Благодаря ему
-рестарт web не требует вновь скачать/перекодировать53originals.
+## Cache identity
+
+`GET /media/{key}` serves the master. With optimization, `?preview=1&v=2` selects the display route, backed by `_previews/v2/{key}.webp`. The `v` query is a cache buster, **not** server-side version selection. [media](../app/main.py) derives immutable ETags from variant (`preview-v2` or `master`) and key, not file bytes. Keep URLs, ETags, durable keys and cleanup in sync. Direct derivative paths are not public API. Preserve conditional 304 and byte range support.
+
+[MediaCache](../app/images.py) hashes unversioned `preview` or `master` plus key. Changing only the URL does not invalidate existing disk files. Striped in-process locks coordinate preparation; atomic replace and oldest-mtime pruning target 1 GiB, not a hard quota. The current write is protected. A cache miss checks durable storage before conversion. Missing legacy derivative → use or fetch original, generate into disposable cache, **not** an automatic durable backfill. Never rewrite historical originals. See [browser scheduling](frontend.md#gallery-loading) and [media tests](../tests/test_images.py).
 
 ## Infrastructure isolation (snapshot)
 

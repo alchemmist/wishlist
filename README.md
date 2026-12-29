@@ -1,6 +1,6 @@
 # Wishlist
 
-Public wishlists on https://wishlist.alchemmist.xyz. How the pieces fit together is in [OVERVIEW.md](OVERVIEW.md).
+Public wishlists on https://wishlist.alchemmist.xyz. See the [current architecture](llm-wiki/architecture.md) and [earlier overview](OVERVIEW.md).
 Persistent project context and agent instructions: [AGENTS.md](AGENTS.md) and
 [llm-wiki](llm-wiki/README.md).
 
@@ -12,9 +12,9 @@ Each account has one public list at `/{username}`. Reservations work differently
 
 Sign-in is Authentik OIDC. External accounts should be allowed by the Authentik application policy (group `app-wishlist-user`). After login the corner link becomes the Authentik avatar.
 
-Pictures go to the RustFS bucket `wishlist` when `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` are set. Without them they stay on the SQLite volume under `/data/media`.
+Pictures go to the RustFS bucket `wishlist` when `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` are set. Without them they stay under `DATA_DIR/media`, independent of database selection.
 
-SQLite lives on a single-node volume. The production pod was last verified on `socrat-5` with PVC `wishlist-socrat5`.
+SQLite is the default; `WISHLIST_DATABASE_URL` selects a provisioned PostgreSQL database. The earlier SQLite placement on `socrat-5` with PVC `wishlist-socrat5` is historical.
 The owning Homelab chart/production values are authoritative for placement.
 
 ## Local development
@@ -34,6 +34,8 @@ secret in deployment. S3 settings must be supplied together and the bucket must
 already exist.
 
 ## Tests and audit
+
+[Isolate the environment](llm-wiki/development.md#isolate-first) before running tests.
 
 ```sh
 .venv/bin/python -m pytest -q
@@ -58,7 +60,7 @@ WAL.
 
 ## CI: Quality Graph
 
-[`qg.yaml`](qg.yaml) is the source of truth for all twelve quality jobs:
+[`qg.yaml`](qg.yaml) is the source of truth for the quality jobs including language and native optimizer checks:
 graph/workflow validation, Python/JavaScript syntax, the full pytest suite,
 Python/npm dependency audits and four browser E2E profiles. Quality Graph 0.2.26
 requires the filename `qg.yaml`, not `qg.yml`.
@@ -92,7 +94,7 @@ copying image objects. Upload retries reuse photo IDs and preserve completed
 uploads, including when an upload response was lost.
 
 
-Saved cards show one full-row-height photo, not a large cover plus thumbnails.
+Saved cards show one photo, full-row-height on desktop and in a 16:9 row on mobile.
 On hover, story segments appear across the top: moving the pointer horizontally
 selects the corresponding photo without clicking. Touch swipes and focused-photo
 Left/Right keys cycle through photos; clicking/Enter still zooms the selected
@@ -115,9 +117,8 @@ focus outlines stay within that edge. There are no application-level photo count
 capacities still apply.
 
 
-Saving shows a floating activity island at the left edge, vertically centered: current stage, transfer
-progress/bytes, completed photo count, elapsed time, and thumbnail states. Up to
-all files start their requests concurrently (no application upload worker cap).
+Saving shows a floating activity island (left center on desktop, top on mobile): current stage, transfer
+progress/bytes, completed photo count, elapsed time, and thumbnail states. All files start their requests concurrently (no application upload worker cap).
 Stop saving aborts outstanding browser requests without discarding selected
 files; Save retries reconcile already-stored photo IDs and do not duplicate them.
 Metadata or photos already committed before stopping are not rolled back.
@@ -144,7 +145,7 @@ not a permanent “Gift updated” banner. Reduced-motion users get static feedb
 
 ## Observability
 
-See `OBSERVABILITY.md` for tracing, privacy, private metrics and deployment. The
+See [observability](OBSERVABILITY.md) for tracing, privacy, private metrics and deployment. The
 production chart, dedicated renewable client certificate, Collector job and
 Grafana dashboard are maintained in the sibling Homelab repository.
 
@@ -154,7 +155,7 @@ Grafana dashboard are maintained in the sibling Homelab repository.
 the same image (`node /opt/image-optimizer/server.cjs`). It accepts binary POST
 `/master` and `/preview`, not URLs. New originals are validated, converted to
 full-resolution **lossless WebP** plus a separate <=480×960 preview, then only
-those two derivatives are stored in S3. The display-only preview uses WebP q90
+those two derivatives are stored locally or in S3. The display-only preview uses WebP q90
 (alpha quality100); this does not affect the separate lossless zoom master. Metadata is stripped except ICC; EXIF
 orientation is applied. Animation/alpha are retained. JPEG→lossless WebP can grow:
 we do not promise lossless conversion always reduces bytes. Preview downscaling

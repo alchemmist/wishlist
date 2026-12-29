@@ -1,102 +1,30 @@
-# UI, Save и photo regressions
+# Browser state and regression boundaries
 
-## Редактор и UX
+[Controller](../static/app.js) · [Markup](../static/index.html) · [Styles](../static/style.css) · [Browser tests](../tests/e2e/wishlist.spec.js) · [Server constraints](architecture.md)
 
-Карточкообразный composer: фото слева, inline Title/Price/Description в content
-column, Add/Save справа. Важна верхняя линия фото/title/actions на desktop/mobile.
-Files/Paste занимают одинаковые половины, без скачка border/focus geometry.
-Links: URL+Enter -> badge, input очищается/сужается; badge редактируется,
-Delete удаляет focused badge, Backspace в пустом input возвращает последний URL.
-Валидный незавершённый link включается в Add/Save. Максимум20 links.
+## Composer and drafts
 
-Фото можно добавлять порциями, drag/touch/keyboard reorder; first=cover.
-Trash на miniature — hover/focus, touch focus. Cancel не применяет несохранённые
-изменения. Поздний clipboard/picker async result после Cancel игнорируется.
-Clipboard API только после explicit Paste; keyboard Ctrl+V/⌘V fallback не требует
-чтения буфера на page load. В тестах clipboard полностью mock, не системный.
+Keep the desktop card alignment, equal Files/Paste halves, inline title/price/description and accessible actions. Do not rely on DOM named properties such as `form.title`. At ≤600px the shared form moves into an 88dvh native sheet; opening focuses the header rather than forcing the keyboard. Dismissal preserves the draft until reload; explicit Cancel discards and ignores late clipboard/picker results. Test 320px, touch without hover, Escape and reduced motion. Mobile cards use a contained 16:9 gallery row, not the superseded square layout.
 
-Floating activity island: слева по центру, stage/progress/bytes/count/elapsed,
-Stop/errors, затем check/autohide. Decorative surface `pointer-events:none`:
-невидимая большая hit-area раньше могла перекрывать карточки. Controls остаются
-интерактивными. Reduced motion — статичное feedback, без обязательной анимации.
-Нет постоянных Gift added/updated/deleted success banners.
+Enter or + turns a link into a badge. Check editing/removal, Backspace in an empty input, valid uncommitted links on save, multiline paste over a selection, and retention of invalid input. Keep link errors in the activity island. Validate MIME before thumbnail creation. Paste button access must be explicit; keyboard paste uses the event. Mock clipboard in tests.
 
-## Save и retries
+## Save and retries
 
-- Create request UUID защищает и lost initial response; photo UUID защищает upload.
-- Все photo upload requests стартуют сразу: старого трёх-worker application cap нет.
-  Это не обещание бесконечной аппаратной concurrency браузера/Sharp/S3.
-- Stop aborts browser requests, сохраняет форму/файлы для retry; сервер мог успеть
-  commit/persist. Stop НЕ rollback.
-- Retry reconcile по persisted server IDs; не дублировать уже сохранённые фото.
-- Metadata-only Save с неизменёнными13 фото — один item PATCH, без uploads,
-  gallery PATCH/deletes, account/list reload. Ответ обновляет только нужную card.
-- Gallery order/deletion write только при реальном изменении, не на каждый Save.
-- Ошибка не должна сбрасывать draft или скрывать частично сохранённое состояние.
+- Stable create and photo UUIDs cover a lost response. Start all pending uploads without an application worker cap; Stop aborts browser requests and preserves files for retry, not rollback. Reconcile persisted IDs before [gallery replacement](images.md#gallery-contract). Keep drafts on errors.
+- Metadata-only edits (including the 13-photo regression) issue one item PATCH, no uploads, gallery writes or list/account reload. `updateSavedCard` updates the relevant card. Reorder photos by drag, touch or keyboard; first is cover.
+- `#save-progress` floats left on desktop and at the top on mobile with expandable details. Keep decorative area click-through, controls interactive. Active save shows progress and Stop, then check/autohide. Transient `showNotice` messages must not replace active progress. No permanent success banners.
 
 ## Gallery loading
 
-Не ставить выбранный bitmap на экран до правильного load/decode. Старый bitmap
-может оставаться в img при src swap и создавать ощущение одинаковых slides.
-Preview preloader и generation guards скрывают stale image, показывают loading,
-предлагают Retry. Arrow navigation работает и во время загрузки через figure focus.
-
-Первые3 covers high priority. Четыре background preview jobs — это read prefetch
-scheduler, НЕ лимит photo uploads. Idle и IntersectionObserver(+600px) прогревают
-остальные gallery previews. Явно выбранный slide приоритетнее idle/offscreen cover.
-Native browser lazy-image heuristics не должны блокировать выбранную фотографию.
-WebKit stationary-pointer guard нужен: синтетический pointermove после focus/layout
-не должен сбрасывать keyboard-selected slide обратно на hover segment.
+[preloadPhoto](../static/photos.js) shares promises by URL, promotes existing work, retries errors and trims settled entries toward 128. Four concurrent preview jobs are **not** upload workers. Prioritize the first three covers and explicit slides over nearby (600px observer margin) and idle warming. Do not let stale generation results or a synthetic stationary WebKit pointer move override keyboard selection. Test arrows while loading, hover zones, swipe vs accidental click, failures and Retry.
 
 ## Full uncropped zoom
 
-В карточке crop допустим. Для medium-zoom нужен настоящий intrinsic-ratio source
-rectangle, иначе clone наследует crop/object-fit и часть фото остаётся обрезанной.
-`prepareZoomSource`/`restoreZoomSource` временно меняют source geometry без reflow
-карточки; размеры master могут отличаться от preview. Full master грузится только
-по запросу zoom; после close возвращается cropped preview.
+[medium-zoom](../static/vendor/zoom.js) clones geometry: `prepareZoomSource` and `restoreZoomSource` temporarily provide intrinsic proportions without moving the card. With optimized previews fetch the selected master on demand, then restore the preview. Check portrait and landscape edge markers, not just successful loading.
 
-Сначала load, затем decode. Firefox мог успешно разрешить decode для старого
-bitmap после изменения src: одного `await image.decode()` без load/error guards
-недостаточно. Проверять source/connection/pending generation; Escape отменяет
-отложенное открытие, а не обязан физически остановить network fetch.
+Wait for load before decode: Firefox could decode the previous bitmap after a source swap. Check connection, source and pending generation. Escape cancels delayed opening and clears feedback, not necessarily the fetch. `zoomLoadingRequests` scopes indicators per figure; race two galleries and ensure stale completion neither clears a newer indicator nor leaves Loading original stuck. Enter must target the selected photo.
 
-Важные последние fixes:
-- Escape очищает loading-original UI у pending request.
-- `zoomLoadingRequests` WeakMap связывает feedback с request конкретной figure:
-  завершение старого запроса не должно удалять индикатор нового и не должно
-  оставлять старую карточку в eternal Loading original.
-- Keyboard Enter zoom targets selected photo, не устаревший cover.
-
-## Что проверять при изменении
-
-Portrait/landscape edge markers видны полностью в zoom; preview снова cropped после
-close. Delayed preview/master, Escape before completion, rapid slide changes,
-second gallery while first master pending; source errors/Retry; touch swipe vs
-accidental click; Left/Right при loading; WebKit stationary pointer; mobile320px,
-412px и desktop; reduced motion; metadata-only network budget; late Cancel.
-
-Изолированный Playwright покрывает4 профиля: desktop Chromium/Firefox,
-mobile Chromium/WebKit. Snapshot1e5e35b:40scenarios ×4 =160checks.
-
-До 600px карточки и редактор используют общие адаптивные колонки; на touch удаление фото доступно без hover. Playwright проверяет геометрию на 320–768px.
-
-На экранах до 600px галерея карточки квадратная независимо от длины описания: object-fit:contain показывает фото целиком. На desktop сохраняется полноразмерная по высоте карточки обложка.
-
-Согласованный вариант B заменил квадратное превью: до 600px у карточек с фото первый ряд занимает галерея 16:9 целиком (contain), ниже текст и бронь. Редактор не изменён.
-
-На своей странице до 600px форма открывается кнопкой ＋ Add рядом с аватаром или через Edit. Используется native dialog 88dvh с той же формой и upload/retry; Add link коммитит URL без Enter.
-
-Владелец не ставит и не снимает бронь своего подарка (API: 403). Только ему API передаёт reserved_by для занятых подарков. В карточке имя появляется по hover/focus или тапу; Escape и нажатие снаружи закрывают подсказку.
-
-Мобильный островок использует общий #save-progress: сверху, детали загрузки раскрываются тапом; desktop остаётся слева. Шторка использует реальные поля, SVG-кнопки и badges основного сайта, плюсик подтверждает ссылку.
-
-Гость: после успешного reserve браузер запоминает введённое имя в localStorage и предлагает его при следующей брони. Подтверждение обязательно; release и аккаунты не используют эту подсказку.
-
-Закрытие мобильной панели (×/Escape) скрывает, но не очищает текущую форму до перезагрузки. Поле Link и + образуют единый контрол. При вводе ошибка отмечена обводкой, при подтверждении — через Dynamic Island. Поля используют placeholders без дублирующих подписей. Многострочная вставка учитывает выделение и при ошибке не заменяет исходный ввод. Picker и drop отбрасывают неподдерживаемые MIME до создания превью.
-На телефоне при открытии Add/Edit фокус остаётся в шапке sheet, клавиатура появляется только при выборе поля. Короткий вход панели отключается при reduced motion.
-
-Dynamic Island: только активное сохранение показывает spinner. Для текстовых уведомлений `showNotice(message, {duration, source})`: без duration закрывается вручную, ошибка ссылки исчезает через 3,5 с.
+## Saved lists and order
 
 Saved wishlists (issue #1): browsing bookmarks is the second signed-in profile
 menu entry, immediately after My wishlist in visual and keyboard order. Names

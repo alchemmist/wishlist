@@ -1,5 +1,7 @@
 # Аудит Wishlist
 
+> Historical audit and regression evidence. Use [development](llm-wiki/development.md) and [CI](CI.md) for current commands and gates.
+
 ## Область и результат
 
 Проверены исходники бэкенда, интерфейса, хранилища, схема и миграция SQLite, OIDC, зависимости, Dockerfile и workflow. Приложение запущено локально, главные пользовательские сценарии проверены браузерными E2E-тестами.

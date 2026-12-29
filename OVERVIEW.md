@@ -1,5 +1,7 @@
 # Wishlist
 
+> Historical overview of the SQLite-era application. For current behavior and deployment boundaries use the [project router](llm-wiki/README.md).
+
 Публичные списки желаний на https://wishlist.alchemmist.xyz. У человека один список, его можно открыть без входа и забронировать подарок своим именем. На `/` вошедший перенаправляется на свой список; гость видит подсказку и ссылку входа.
 
 ## Что видит человек

@@ -3,7 +3,7 @@
 ## Signals and privacy
 
 - Service `wishlist`: W3C-linked HTTP requests through response streaming;
-  multipart receive seconds/bytes, SQLite connect/verb/commit/rollback,
+  multipart receive seconds/bytes, SQLite or PostgreSQL connect/verb/commit/rollback,
   image validation, storage operations, S3 writes, media streaming and OIDC calls.
 - `wishlist-browser`: page, Save, fetch headers/TTFB, XHR upload (through response),
   render and full-resource timing. Every Save gets a new trace ID. Native images
@@ -28,8 +28,8 @@ is AlwaysOn; the existing central sampler decides retention, not this app.
 
 `METRICS_PORT=8001` starts a separate private HTTP listener, **not a public app
 route**. The chart exposes it only on the ClusterIP service, never the ingress.
-Do not port-forward/publish this listener to the internet. One application worker
-is required by the current SQLite/singleton deployment and process-local counters.
+Do not port-forward/publish this listener to the internet. The listener and counters are process-local. Do not start multiple workers on
+the same metrics port or treat one process as a fleet aggregate. See [database selection](llm-wiki/architecture.md#database-lifecycle).
 
 ## Metrics
 

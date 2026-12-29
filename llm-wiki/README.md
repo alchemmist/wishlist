@@ -1,39 +1,22 @@
-# Постоянная память Wishlist
+# Wishlist project memory
 
-Создано 2026-11-20; baseline production acceptance — 2026-11-16, чтобы знания не зависели от истории одной LLM-сессии.
-Стартовые инструкции для агентов: [`../AGENTS.md`](../AGENTS.md).
+Choose the narrowest route that answers the question. Nothing is required reading in sequence.
 
-## Карта знаний
-
-| Файл | Что хранится |
+| Starting point | Open |
 | --- | --- |
-| [context.md](context.md) | Продукт, требования пользователя, актуальный baseline, ограничения |
-| [architecture.md](architecture.md) | Код, API, SQLite, OIDC, reservations, security |
-| [frontend.md](frontend.md) | Редактор, Save/retry/Stop, clipboard, gallery/zoom, регрессии |
-| [images.md](images.md) | Sharp, S3, master/preview, cache, production acceptance |
-| [operations.md](operations.md) | Тесты, Quality Graph, trusted release, GitOps, telemetry, runbooks |
-| [history.md](history.md) | Крупные исправления, commits, evidence и оставшиеся риски |
+| Name, alias, variable or table | [Entity lookup](entities.md) |
+| Error, stale state, failed test or release | [Symptom lookup](symptoms.md) |
+| Product rules and viewer roles | [Context](context.md) · [User guide](../README.md) |
+| Trace a page or sign-in | [Serving boundaries](architecture.md#serving-a-page) · [Identity](architecture.md#identity) |
+| Change schema, query or importer | [Database lifecycle](architecture.md#database-lifecycle) · [Change recipes](development.md) |
+| Edit, order, archive or book a gift | [Gift lifecycle](architecture.md#gift-lifecycle) · [Reservations](architecture.md#reservation-identity) |
+| Drafts, Save/Stop, mobile, bookmarks or zoom | [Browser state](frontend.md) · [Media pipeline](images.md) |
+| Followers, Telegram or RabbitMQ | [Outbox and worker](integrations.md#outbox-and-worker) · [Account settings](integrations.md#account-settings) |
+| Configure a client or add a tool | [Client setup](../README.md#connect-an-mcp-client) · [MCP transport](integrations.md#mcp-transport) |
+| Run locally, extend a contract or select tests | [Development](development.md) · [CI](../CI.md) |
+| Preview, trusted release or rollout | [PR beta](operations.md#pr-beta-workflows) · [Release boundary](operations.md#release-boundary) · [Operational limits](../AGENTS.md) |
+| Latency or missing traces | [Observability](../OBSERVABILITY.md) |
+| Why or what was verified? | [Decisions](decisions.md) · [Historical evidence](history.md) · [Audit](../AUDIT.md) |
+| Maintain this wiki | [Agent instructions](../AGENTS.md) · [Maintenance and checks](maintenance.md) |
 
-## Как пользоваться
-
-- Сначала context, потом тематический файл и настоящий код.
-- Snapshot реализации/acceptance ниже относится к application commit
-  `1e5e35b6946f59e55967651bd6fe479106a49e5b` до добавления этой wiki.
-- Не переписывать историю измерений как текущий benchmark. У результатов должны
-  быть дата, условия, источник и ограничения.
-- Новые задачи завершать обновлением соответствующей страницы; долгие исследования
-  сохранять обезличенно в репозитории, а не только в `/tmp`.
-- Если заметки расходятся с кодом/GitOps, выяснить причину и исправить документацию.
-  Секреты и пользовательские данные сюда не копировать.
-
-## Другие источники истины
-
-- [README](../README.md), [OVERVIEW](../OVERVIEW.md): использование и обзор.
-- [AUDIT](../AUDIT.md): аудит, regression coverage, известные ограничения.
-- [CI](../CI.md): graph, generated files, trusted publisher/bootstrap.
-- [OBSERVABILITY](../OBSERVABILITY.md): instrumentation/privacy/metrics.
-- `../homelab/AGENTS.md`, `../homelab/llm-wiki/`: общая инфраструктура.
-- `../homelab/charts/wishlist/`, `../homelab/deploy/wishlist/values.yaml`: deployment.
-- `../homelab/docs/wishlist-images.md`, `wishlist-observability.md`: live acceptance.
-- `../homelab/deploy/monitoring/migration-evidence/wishlist-images-20261116.json`
-  и `wishlist-observability-20261116.json`: структурированные доказательства.
+Implementation and tests describe the checked-out revision. Deployment intent belongs to the owning Homelab chart and values, not historical acceptance notes. Never infer live health from either.
