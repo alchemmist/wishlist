@@ -20,6 +20,7 @@
 | Media 404 vs `Photo is temporarily unavailable` | Missing/unsafe/direct derivative key vs preparation error (503, retry after 2s). Separate optimizer from object access. | [media](../app/main.py), [tests](../tests/test_images.py) |
 | Wrong slide, cropped zoom or stuck Loading original | Check selected generation, load before decode, per-figure cleanup and intrinsic geometry. | [Zoom](frontend.md#full-uncropped-zoom) |
 | Telegram missing, 409 or 503 | Check feature flag and session; refresh status on conflict. For unavailable service check issuer, pairing mount and bot response without exposing QR. | [Pairing](integrations.md#account-settings) |
+| `Invalid bot receipt`, `uncertain`, `missing` or settings timeout | Compare web/worker modes, consumer, projection and pending age. Correlate UUID with bot receipts. Never infer no effect or switch transports on timeout. | [AMQP recovery](operations.md#bot-transport-cutover) |
 | No follower alert / `Notification worker reconnect` | Separate missing intent, consumption after unsave, retry lease, TLS projection and bot skip. Inspect exception type, not payload. | [Delivery](integrations.md#outbox-and-worker) |
 | `Valid MCP token required`, unsupported version or HTTP 200 without result | Check expiry/revocation, header vs initialize, RPC error vs tool `isError`. | [MCP](integrations.md#mcp-transport) |
 | Slow list or incomplete trace | Separate browser readiness, DB lock and network; allow sampling window. | [Trace queries](../OBSERVABILITY.md#slow-wishlist-or-reservation) |

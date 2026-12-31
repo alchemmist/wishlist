@@ -35,6 +35,20 @@ CREATE TABLE IF NOT EXISTS wishlist_outbox (
 CREATE INDEX IF NOT EXISTS wishlist_due ON wishlist_outbox(due);
 CREATE INDEX IF NOT EXISTS wishlist_follow ON wishlist_outbox(follower,owner);
 CREATE INDEX IF NOT EXISTS wishlist_item ON wishlist_outbox(item);
+CREATE TABLE IF NOT EXISTS wishlist_bot_commands (
+    id TEXT PRIMARY KEY,
+    op TEXT NOT NULL,
+    event_id TEXT UNIQUE,
+    issued BIGINT NOT NULL,
+    wire TEXT,
+    due BIGINT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    confirmed BIGINT,
+    outcome TEXT,
+    reply TEXT
+);
+CREATE INDEX IF NOT EXISTS wishlist_bot_due ON wishlist_bot_commands(due) WHERE outcome IS NULL;
+CREATE INDEX IF NOT EXISTS wishlist_bot_issued ON wishlist_bot_commands(issued);
 """
 
 

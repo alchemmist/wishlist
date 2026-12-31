@@ -11,7 +11,7 @@ Choose the narrowest route that answers the question. Nothing is required readin
 | Change schema, query or importer | [Database lifecycle](architecture.md#database-lifecycle) · [Change recipes](development.md) |
 | Edit, order, archive or book a gift | [Gift lifecycle](architecture.md#gift-lifecycle) · [Reservations](architecture.md#reservation-identity) |
 | Drafts, Save/Stop, mobile, bookmarks or zoom | [Browser state](frontend.md) · [Media pipeline](images.md) |
-| Followers, Telegram or RabbitMQ | [Outbox and worker](integrations.md#outbox-and-worker) · [Account settings](integrations.md#account-settings) |
+| Followers, Telegram or RabbitMQ | [Outbox and worker](integrations.md#outbox-and-worker) · [Account settings](integrations.md#account-settings) · [Bot AMQP cutover](operations.md#bot-transport-cutover) |
 | Configure a client or add a tool | [Client setup](../README.md#connect-an-mcp-client) · [MCP transport](integrations.md#mcp-transport) |
 | Run locally, extend a contract or select tests | [Development](development.md) · [CI](../CI.md) |
 | Preview, trusted release or rollout | [PR beta](operations.md#pr-beta-workflows) · [Release boundary](operations.md#release-boundary) · [Operational limits](../AGENTS.md) |

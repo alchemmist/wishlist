@@ -29,10 +29,13 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
         if legacy:
             source.execute('DROP TABLE mcp_tokens')
             source.execute('DROP TABLE wishlist_outbox')
+            source.execute('DROP TABLE wishlist_bot_commands')
             source.execute('ALTER TABLE items DROP COLUMN archived_at')
             source.execute('DROP TABLE saved_wishlists')
         else:
             source.execute("INSERT INTO items(owner_id, title, archived_at) VALUES (1, 'Old', '2026-01-01T00:00:00+00:00')")
+            source.execute("""INSERT INTO wishlist_bot_commands(id,op,issued,due,outcome)
+                              VALUES (?, 'wishlistPair', 1, 1, 'conflict')""", (str(uuid4()),))
             if source_schema == 'reordered':
                 source.execute('DROP TABLE saved_wishlists')
                 source.execute('CREATE TABLE saved_wishlists (owner_id INTEGER NOT NULL REFERENCES users(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(user_id, owner_id))')
@@ -44,6 +47,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
             with psycopg.connect(scoped_url) as raw:
                 raw.execute('DROP TABLE mcp_tokens')
                 raw.execute('DROP TABLE wishlist_outbox')
+                raw.execute('DROP TABLE wishlist_bot_commands')
                 raw.execute('DROP TABLE saved_wishlists')
                 raw.execute('ALTER TABLE items DROP COLUMN archived_at')
         monkeypatch.setenv('WISHLIST_DATABASE_URL', scoped_url)
@@ -56,6 +60,7 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
             target = connect(Path('unused'), initialize=False)
             assert target.execute('SELECT COUNT(*) FROM users').fetchone()[0] == 2
             assert target.execute('SELECT COUNT(*) FROM saved_wishlists').fetchone()[0] == (0 if legacy else 1)
+            assert target.execute('SELECT COUNT(*) FROM wishlist_bot_commands').fetchone()[0] == (0 if legacy else 1)
             target.close()
         from app.main import app, get_db
         from test_saved_wishlists import account
@@ -87,7 +92,19 @@ def test_saved_wishlist_postgres_import_and_startup(tmp_path, monkeypatch, sourc
                 from app.notification_worker import transaction
                 with transaction() as events:
                     assert events.execute('SELECT COUNT(*) FROM wishlist_outbox').fetchone()[0] == 1
+                from app import bot_commands, notification_worker
+                key = tmp_path / 'key'
+                key.write_bytes(b'n' * 32)
+                monkeypatch.setattr(notification_worker, 'SIGNING_KEY', key)
+                monkeypatch.setenv('OIDC_ISSUER', 'https://issuer.example')
+                bot_commands.sweep()
+                assert notification_worker.stage_notification()
+                command_id, _ = bot_commands.claim()
                 assert alice.delete('/api/saved-wishlists/Bob').json() == {'saved': False}
+                for _ in range(2):
+                    bot_commands.receive(dict(id=command_id, op='wishlistNotify', ok=True, data=dict(status='skipped')))
+                with transaction() as events:
+                    assert events.execute('SELECT outcome FROM wishlist_bot_commands').fetchone()[0] == 'skipped'
                 assert alice.get('/api/saved-wishlists').json() == {'wishlists': []}
                 with transaction() as events:
                     assert events.execute('SELECT COUNT(*) FROM wishlist_outbox').fetchone()[0] == 0

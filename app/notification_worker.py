@@ -1,14 +1,11 @@
 """Single Common publisher/consumer. No network calls inside a DB transaction."""
 
 import hashlib
-import hmac
-import json
 import logging
 import os
 import sqlite3
 import ssl
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -16,8 +13,8 @@ import pika
 import psycopg
 from psycopg_pool import PoolTimeout
 
-from app.db import connect
-from app.notifications import enqueue
+from app import bot_amqp, bot_commands
+from app.notifications import enqueue, now, transaction
 
 ROOT = Path("/run/rabbitmq")
 SIGNING_KEY = Path("/run/notify/key")
@@ -25,27 +22,6 @@ BOT = "http://socrat-bot.socrat-bot.svc.cluster.local:8080/internal/wishlists"
 MAX_AGE = 86400_000
 MAX_ATTEMPTS = 5
 log = logging.getLogger("wishlist.worker")
-
-
-def now():
-    return time.time_ns() // 1_000_000
-
-
-@contextmanager
-def transaction(write=False):
-    db = connect(
-        Path(os.getenv("DATA_DIR", "/data")) / "wishlist.sqlite", initialize=False
-    )
-    try:
-        if write:
-            db.execute("BEGIN IMMEDIATE")
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
 
 
 def reconcile():
@@ -83,20 +59,25 @@ def publish(channel):
             )
 
 
-def deliver(row):
-    issuer = os.environ["OIDC_ISSUER"].rstrip("/")
-    if not issuer:
-        raise ValueError("missing issuer")
+def notification(row, sent):
+    issuer = os.getenv("OIDC_ISSUER", "").rstrip("/")
+    if not issuer or row["created"] > sent:
+        raise ValueError("invalid notification")
     event = {
         "id": row["event_id"],
         "created": row["created"],
-        "sent": now(),
+        "sent": sent,
         "subject": hashlib.sha256((issuer + "\0" + row["sub"]).encode()).hexdigest(),
     }
     if row["item"] is not None:
         event.update(owner=row["username"], title=row["title"])
-    body = json.dumps(event).encode()
-    signature = hmac.new(SIGNING_KEY.read_bytes(), body, "sha256").hexdigest()
+    return event
+
+
+def deliver(row):
+    body, signature = bot_commands.sign(
+        notification(row, now()), SIGNING_KEY.read_bytes()
+    )
     response = httpx.post(
         BOT,
         content=body,
@@ -106,14 +87,57 @@ def deliver(row):
     )
     response.raise_for_status()
     result = response.json()
-    if not isinstance(result, dict) or result.get("status") not in (
-        "sent",
-        "skipped",
-        "initialized",
-        "duplicate",
+    if (
+        not isinstance(result, dict)
+        or result.get("status") not in bot_commands.NOTIFY_OUTCOMES
     ):
         raise ValueError("unconfirmed response")
     log.info("Notification outcome: %s", result["status"])
+
+
+def load_notification(db, key):
+    row = db.execute(
+        """SELECT o.*, u.sub, a.username, i.title, i.archived_at
+            FROM wishlist_outbox o JOIN users u ON u.id=o.follower JOIN users a ON a.id=o.owner
+            LEFT JOIN items i ON i.id=o.item AND i.owner_id=o.owner WHERE event_id=?""",
+        (key,),
+    ).fetchone()
+    if row and (
+        row["created"] < now() - MAX_AGE
+        or row["archived_at"]
+        or (row["item"] is not None and not row["title"])
+    ):
+        db.execute("DELETE FROM wishlist_outbox WHERE event_id=?", (key,))
+        row = None
+    return row
+
+
+def stage_notification():
+    # The old HTTP consumer increments attempts before calling the bot. Never
+    # move an attempted event across transports, even after a worker crash.
+    with transaction() as db:
+        candidate = db.execute(
+            "SELECT event_id FROM wishlist_outbox WHERE attempts=0 AND due<=? ORDER BY due LIMIT 1",
+            (now(),),
+        ).fetchone()
+    if not candidate:
+        return False
+    key = candidate["event_id"]
+    secret = SIGNING_KEY.read_bytes()
+    with transaction(True) as db:
+        row = load_notification(db, key)
+        if not row or row["attempts"]:
+            return False
+        sent = now()
+        raw, signature = bot_commands.sign(notification(row, sent), secret)
+        bot_commands.store(db, sent, raw, signature, event=key)
+        # Fence even old images against HTTP retries. Keep the FK cascade
+        # until the result arrives so we can detect a withdrawn notification.
+        db.execute(
+            "UPDATE wishlist_outbox SET attempts=? WHERE event_id=?",
+            (MAX_ATTEMPTS, key),
+        )
+    return True
 
 
 def consume(channel, method, properties, body):
@@ -129,19 +153,7 @@ def consume(channel, method, properties, body):
         channel.basic_reject(tag, requeue=False)
         return
     with transaction(True) as db:
-        row = db.execute(
-            """SELECT o.*, u.sub, a.username, i.title, i.archived_at
-            FROM wishlist_outbox o JOIN users u ON u.id=o.follower JOIN users a ON a.id=o.owner
-            LEFT JOIN items i ON i.id=o.item AND i.owner_id=o.owner WHERE event_id=?""",
-            (key,),
-        ).fetchone()
-        if row and (
-            row["created"] < now() - MAX_AGE
-            or row["archived_at"]
-            or (row["item"] is not None and not row["title"])
-        ):
-            db.execute("DELETE FROM wishlist_outbox WHERE event_id=?", (key,))
-            row = None
+        row = load_notification(db, key)
         if row and row["attempts"] != attempt and row["attempts"] < MAX_ATTEMPTS:
             row = None
         if row and row["attempts"] < MAX_ATTEMPTS:
@@ -174,6 +186,9 @@ def consume(channel, method, properties, body):
 
 
 def run():
+    mode = bot_commands.transport()
+    if mode != "http":
+        return bot_amqp.run(reconcile, stage_notification, drain=mode == "drain")
     mount = ROOT.resolve() / "..data"
     version = mount.resolve(strict=True)
 

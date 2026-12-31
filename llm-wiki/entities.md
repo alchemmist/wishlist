@@ -19,6 +19,7 @@
 | medium-zoom, story zones, warmup | [Gallery loading](frontend.md#gallery-loading) | [scheduler](../static/photos.js), [vendor](../static/vendor/zoom.js) |
 | `saved_wishlists`, friends, followers, `can_save` | [Bookmarks](integrations.md#follow-an-owner) | [routes](../app/main.py) |
 | `WISHLIST_NOTIFICATIONS`, `wishlist_outbox`, AMQPS, `events`, `work` | [Retry lifecycle](integrations.md#outbox-and-worker) | [enqueue](../app/notifications.py), [worker](../app/notification_worker.py) |
+| `WISHLIST_BOT_TRANSPORT`, `wishlist_bot_commands`, `bot-wishlist`, `wishlistNotify`, `wishlistPair`, `results` | [Bot ledger](integrations.md#bot-commands) · [Cutover](operations.md#bot-transport-cutover) | [Commands](../app/bot_commands.py), [TLS adapter](../app/bot_amqp.py) |
 | Socrat Bot, Telegram, QR, `X-Wishlist-Settings` | [Pairing](integrations.md#account-settings) | [Command](../app/pairing.py) |
 | `WISHLIST_MCP_TOKEN` (client), `mcp_tokens`, `MCP_TOOLS`, Bearer, JSON-RPC, `VERSIONS` | [MCP](integrations.md#mcp-transport) | [dispatch](../app/mcp_access.py), [registry](../app/main.py) |
 | OTel, `METRICS_PORT`, `APP_VERSION`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, Tempo | [Telemetry](../OBSERVABILITY.md) | [server](../app/telemetry.py), [browser](../static/telemetry.js) |

@@ -23,3 +23,7 @@ These are implemented choices, not a record of formal approvals. Earlier image a
 ## Move beta builds behind source verification — supersedes earlier split
 
 `3eee89a` added PostgreSQL-backed previews. `520655b` moved build and verification into the default-branch delivery graph. The old PR-side build description is historical; the [request workflow](../.github/workflows/pr-beta-build.yml) now signals only. See [current trust boundaries](operations.md#pr-beta-workflows). No further motivation inferred.
+
+## Share one durable bot result stream — opt-in
+
+Web replicas must not compete for each other's pairing replies. The [worker](integrations.md#bot-commands) owns AMQP, with a shared DB ledger so the originating web request alone can consume its private reply. A missing confirm or receipt is not evidence that a mutation did not run. Preserve immutable commands across restarts and use [coordinated rollback](operations.md#bot-transport-cutover), not automatic transport failover.

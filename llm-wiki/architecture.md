@@ -14,8 +14,9 @@ flowchart LR
   API -->|optional conversion|Sharp
   Worker --> DB
   Worker <--> RabbitMQ
-  Worker --> Bot
-  API -->|pairing|Bot
+  RabbitMQ <-->|AMQP mode|Bot
+  Worker -->|HTTP mode|Bot
+  API -->|HTTP mode pairing|Bot
 ```
 
 - [Dockerfile](../Dockerfile) packages Python and Node together but starts only `app.main:app`. [main](../app/main.py) owns `/` (signed-in redirect or guest document), login/logout, API and media. It also registers the username page and mounts static assets. [frontend](../app/frontend.py) can serve `/{username}` and `/static` independently, **not** `/` or the API. Its document is read at import, not per request; restart after HTML changes. Both use `document_response` for trace context and `secure_response` for CSP and framing restrictions.
@@ -41,7 +42,7 @@ flowchart LR
 
 `get_db` opens with `initialize=False`, commits on normal exit, rolls back exceptions and closes (returns the PostgreSQL slot to a process pool of 2–8). Do not share the startup SQLite handle between requests. Explicitly commit before success when failure must change the response; see [bookmark regression](decisions.md). Worker transactions are independent. For backup use SQLite's backup API, not a bare live WAL database copy.
 
-[Importer](../migrations/import_wishlist.py) uses **DATABASE_URL**, not the runtime variable. It expects an empty UTF-8 target, applies [base SQL](../migrations/wishlist-postgres.sql), copies a read-only SQLite snapshot by column name, compares content and reseeds identities in a single target transaction. Optional old-source omissions: bookmarks, outbox, tokens. Integrity, FK and table-set checks use assertions (do not use `-O`). Rows materialize in memory. This copies references, not media; snapshot consistency does not capture subsequent writes. Historical rehearsal: 100 rows matched on isolated PostgreSQL 18 and concurrent synthetic bookings returned 200/409; not a cutover receipt.
+[Importer](../migrations/import_wishlist.py) uses **DATABASE_URL**, not the runtime variable. It expects an empty UTF-8 target, applies [base SQL](../migrations/wishlist-postgres.sql), copies a read-only SQLite snapshot by column name, compares content and reseeds identities in a single target transaction. Optional old-source omissions: bookmarks, outbox, [bot ledger](integrations.md#bot-commands), tokens. Preserve the ledger and outbox together; reconcile before resuming publishers after a restore. Integrity, FK and table-set checks use assertions (do not use `-O`). Rows materialize in memory. This copies references, not media; snapshot consistency does not capture subsequent writes. Historical rehearsal: 100 rows matched on isolated PostgreSQL 18 and concurrent synthetic bookings returned 200/409; not a cutover receipt.
 
 ## Gift lifecycle
 
